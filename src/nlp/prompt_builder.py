@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from src.domain.models import ConversationContext
-from src.state.micro_states import NegotiationMicroState
+from src.state.micro_states import ProbabilisticMicroState
 from src.state.spec_states import BorrowerClassification, SpecState
 
 
@@ -23,9 +23,8 @@ class PromptBuilder:
         context: ConversationContext,
         spec_state: SpecState,
         classification: BorrowerClassification | None,
-        micro_state: NegotiationMicroState | None,
+        micro_state: ProbabilisticMicroState | None,
         strategy: str,
     ) -> str:
         """Construct response-generation prompt with strategy and guardrails."""
         raise NotImplementedError
-

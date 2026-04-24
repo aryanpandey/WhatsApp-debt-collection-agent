@@ -41,12 +41,14 @@ class ClassificationResult:
 class MicroStateSnapshot:
     """Stores inferred negotiation micro-state dimensions for a single turn."""
 
-    ability_to_pay: str
-    willingness_to_pay: str
-    trust_level: str
-    cooperation_level: str
-    urgency_sensitivity: str
-    negotiation_phase: str
+    belief_state: dict[str, Any] = field(default_factory=dict)
+    projected_labels: dict[str, str] = field(default_factory=dict)
+    ability_to_pay: str = "unknown"
+    willingness_to_pay: str = "unknown"
+    trust_level: str = "unknown"
+    cooperation_level: str = "unknown"
+    urgency_sensitivity: str = "unknown"
+    negotiation_phase: str = "unknown"
     settlement_state: str | None = None
     amount_response_state: str | None = None
     commitment_state: str | None = None
@@ -122,4 +124,3 @@ class ConversationContext:
     tos: float | None
     settlement_floor: float | None
     metadata: dict[str, Any] = field(default_factory=dict)
-

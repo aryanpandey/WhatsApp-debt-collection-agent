@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from src.domain.models import ConversationContext, ResponsePlan
-from src.state.micro_states import NegotiationMicroState
+from src.state.micro_states import ProbabilisticMicroState
 from src.state.spec_states import SpecState
 
 
@@ -14,7 +14,7 @@ class ResponseGenerator:
         self,
         context: ConversationContext,
         spec_state: SpecState,
-        micro_state: NegotiationMicroState | None,
+        micro_state: ProbabilisticMicroState | None,
         strategy: str,
     ) -> ResponsePlan:
         """Generate outbound response text and response metadata."""
@@ -27,4 +27,3 @@ class ResponseGenerator:
     ) -> ResponsePlan:
         """Generate empathy-first response for hardship-sensitive situations."""
         raise NotImplementedError
-

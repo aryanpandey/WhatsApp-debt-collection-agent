@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from src.domain.models import ClassificationResult, ConversationContext, PolicyDecision
-from src.state.micro_states import NegotiationMicroState
+from src.state.micro_states import ProbabilisticMicroState
 from src.state.spec_states import SpecState
 
 
@@ -15,9 +15,9 @@ class PolicyEngine:
         context: ConversationContext,
         current_state: SpecState,
         classification: ClassificationResult | None,
-        micro_state: NegotiationMicroState | None,
+        micro_state: ProbabilisticMicroState | None,
     ) -> PolicyDecision:
-        """Return policy output used to drive actions and response generation."""
+        """Return policy output using probability thresholds from micro-state beliefs."""
         raise NotImplementedError
 
     def apply_compliance_override(
