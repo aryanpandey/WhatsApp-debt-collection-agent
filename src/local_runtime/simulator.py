@@ -1,14 +1,31 @@
-"""In-memory local simulation runtime for chat + observability."""
+"""Local simulation runtime for chat + SQLite-backed observability."""
 
 from __future__ import annotations
 
 import re
 import threading
-import uuid
 from copy import deepcopy
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, date, datetime, timedelta
+from pathlib import Path
 from typing import Any
+
+from src.domain.models import (
+    ActionDecision,
+    ClassificationResult,
+    ComplianceDecision,
+    ConversationTurn,
+    MicroStateSnapshot,
+    PolicyDecision,
+)
+from src.memory.sqlite_conversation_store import SQLiteConversationStore
+from src.memory.sqlite_event_log_store import SQLiteEventLogStore
+from src.memory.sqlite_model_registry import SQLiteModelRegistry
+from src.memory.sqlite_state_store import SQLiteStateStore
+from src.memory.sqlite_trace_store import SQLiteTraceStore
+from src.memory.sqlite_vector_store import SQLiteComplianceVectorStore
+from src.state.execution_states import ExecutionState
+from src.state.spec_states import SpecState
 
 
 PROGRESSION_STATES = [
@@ -41,7 +58,7 @@ ALLOWED_TRANSITIONS: dict[str, set[str]] = {
 
 @dataclass(slots=True)
 class ConversationRuntime:
-    """Mutable in-memory state for one local simulated conversation."""
+    """Transient UI state for one local simulated conversation."""
 
     conversation_id: str
     borrower_id: str
@@ -62,58 +79,21 @@ class ConversationRuntime:
     eval_history: list[dict[str, Any]] = field(default_factory=list)
 
 
-@dataclass(slots=True)
-class ModelRegistry:
-    """Model version and update history used in observability tab."""
-
-    versions: dict[str, str] = field(
-        default_factory=lambda: {
-            "classification_model": "clf-rules-v0.1.0",
-            "micro_state_model": "micro-heuristics-v0.1.0",
-            "policy_model": "policy-rules-v0.1.0",
-            "compliance_model": "compliance-hybrid-v0.1.0",
-            "response_model": "response-templates-v0.1.0",
-        }
-    )
-    updates: list[dict[str, str]] = field(default_factory=list)
-
-    def bootstrap(self) -> None:
-        """Add startup model update entries."""
-        now = _now_iso()
-        for component, version in self.versions.items():
-            self.updates.append(
-                {
-                    "timestamp": now,
-                    "component": component,
-                    "version": version,
-                    "description": "Initialized for localhost simulation.",
-                }
-            )
-
-    def bump_patch(self, component: str, description: str) -> None:
-        """Bump patch version for a component and append update log entry."""
-        current = self.versions[component]
-        base, patch = current.rsplit(".", maxsplit=1)
-        next_version = f"{base}.{int(patch) + 1}"
-        self.versions[component] = next_version
-        self.updates.append(
-            {
-                "timestamp": _now_iso(),
-                "component": component,
-                "version": next_version,
-                "description": description,
-            }
-        )
-
-
 class LocalAgentSimulator:
     """Local runtime that emulates core agent architecture for UI testing."""
 
-    def __init__(self) -> None:
+    def __init__(self, db_path: str | Path = Path("data/conversation_agent.sqlite3")) -> None:
         self._lock = threading.RLock()
+        self._db_path = Path(db_path)
+        self._state_store = SQLiteStateStore(self._db_path)
+        self._conversation_store = SQLiteConversationStore(self._db_path)
+        self._event_log_store = SQLiteEventLogStore(self._db_path)
+        self._trace_store = SQLiteTraceStore(self._db_path)
+        self._model_registry = SQLiteModelRegistry(self._db_path)
+        self._vector_store = SQLiteComplianceVectorStore(self._db_path)
         self._conversations: dict[str, ConversationRuntime] = {}
-        self._model_registry = ModelRegistry()
-        self._model_registry.bootstrap()
+        self._bootstrap_model_registry()
+        self._bootstrap_compliance_examples()
         self._ensure_conversation("local-demo")
 
     def list_conversations(self) -> list[str]:
@@ -124,6 +104,10 @@ class LocalAgentSimulator:
     def reset_conversation(self, conversation_id: str) -> dict[str, Any]:
         """Reset a conversation to initial state and clear local logs."""
         with self._lock:
+            self._state_store.reset(conversation_id)
+            self._conversation_store.reset(conversation_id)
+            self._event_log_store.reset(conversation_id)
+            self._trace_store.reset(conversation_id)
             self._conversations[conversation_id] = ConversationRuntime(
                 conversation_id=conversation_id,
                 borrower_id=f"borrower-{conversation_id}",
@@ -156,8 +140,18 @@ class LocalAgentSimulator:
                 "traces": deepcopy(conv.traces),
                 "eval_history": deepcopy(conv.eval_history),
                 "metrics": deepcopy(self._compute_metrics(conv)),
-                "model_versions": deepcopy(self._model_registry.versions),
-                "model_updates": deepcopy(self._model_registry.updates[-120:]),
+                "model_versions": deepcopy(self._model_registry.list_versions()),
+                "model_updates": [
+                    {
+                        "update_id": update.update_id,
+                        "component": update.component,
+                        "version": update.version,
+                        "timestamp": update.timestamp.isoformat(),
+                        "description": update.description,
+                        "metadata": update.metadata,
+                    }
+                    for update in self._model_registry.list_updates(limit=120)
+                ],
                 "conversations": sorted(self._conversations.keys()),
             }
 
@@ -219,14 +213,15 @@ class LocalAgentSimulator:
                 conv.execution_flow.append(flow_item)
                 eval_item = self._evaluate_turn(conv, flow_item)
                 conv.eval_history.append(eval_item)
-                conv.traces.append(
-                    {
-                        "trace_id": str(uuid.uuid4()),
-                        "turn": turn,
-                        "started_at": started_at,
-                        "completed_at": _now_iso(),
-                        "steps": trace_steps,
-                    }
+                self._persist_turn_artifacts(
+                    conv=conv,
+                    turn=turn,
+                    started_at=started_at,
+                    user_message=message,
+                    reply=reply,
+                    flow_item=flow_item,
+                    trace_steps=trace_steps,
+                    eval_item=eval_item,
                 )
                 return {"reply": reply, "snapshot": self.snapshot(conversation_id)}
 
@@ -385,21 +380,22 @@ class LocalAgentSimulator:
             eval_item = self._evaluate_turn(conv, flow_item)
             conv.eval_history.append(eval_item)
 
-            conv.traces.append(
-                {
-                    "trace_id": str(uuid.uuid4()),
-                    "turn": turn,
-                    "started_at": started_at,
-                    "completed_at": _now_iso(),
-                    "steps": trace_steps,
-                }
-            )
-
             if turn % 4 == 0:
-                self._model_registry.bump_patch(
+                self._bump_model_patch(
                     "policy_model",
                     "Auto-calibration checkpoint from local simulation turns.",
                 )
+
+            self._persist_turn_artifacts(
+                conv=conv,
+                turn=turn,
+                started_at=started_at,
+                user_message=message,
+                reply=reply,
+                flow_item=flow_item,
+                trace_steps=trace_steps,
+                eval_item=eval_item,
+            )
 
             return {"reply": reply, "snapshot": self.snapshot(conversation_id)}
 
@@ -410,7 +406,262 @@ class LocalAgentSimulator:
                 borrower_id=f"borrower-{conversation_id}",
                 created_at=_now_iso(),
             )
+            conv = self._conversations[conversation_id]
+            conv.spec_state = self._state_store.get_spec_state(conversation_id).value
+            conv.execution_state = self._state_store.get_execution_state(conversation_id).value
+            self._hydrate_conversation_from_db(conv)
         return self._conversations[conversation_id]
+
+    def _hydrate_conversation_from_db(self, conv: ConversationRuntime) -> None:
+        """Load persisted conversation artifacts into the transient UI view."""
+        turns = self._conversation_store.get_full_conversation(conv.conversation_id)
+        conv.turn_counter = len(turns)
+        conv.messages = []
+        conv.execution_flow = []
+        for index, turn in enumerate(turns, start=1):
+            conv.messages.append(
+                {
+                    "role": "user",
+                    "text": turn.inbound_payload.get("text", ""),
+                    "timestamp": turn.timestamp.isoformat(),
+                    "turn": index,
+                    "state": turn.spec_state_before,
+                }
+            )
+            if turn.outbound_message:
+                conv.messages.append(
+                    {
+                        "role": "agent",
+                        "text": turn.outbound_message,
+                        "timestamp": turn.timestamp.isoformat(),
+                        "turn": index,
+                        "state": turn.spec_state_after,
+                    }
+                )
+            conv.execution_flow.append(
+                {
+                    "turn": index,
+                    "timestamp": turn.timestamp.isoformat(),
+                    "state_before": turn.spec_state_before,
+                    "state_after": turn.spec_state_after,
+                    "classification": asdict(turn.classification) if turn.classification else None,
+                    "micro_state": asdict(turn.micro_state) if turn.micro_state else None,
+                    "compliance": asdict(turn.compliance) if turn.compliance else None,
+                    "policy": asdict(turn.policy) if turn.policy else None,
+                    "transitions": [
+                        {
+                            "from_state": turn.spec_state_before,
+                            "to_state": turn.spec_state_after,
+                            "reason": "hydrated_from_conversation_db",
+                        }
+                    ],
+                    "actions": turn.action.parameters.get("actions", []) if turn.action else [],
+                    "response": turn.outbound_message,
+                }
+            )
+
+        conv.traces = [
+            {
+                "trace_id": trace.trace_id,
+                "turn": trace.turn,
+                "started_at": trace.started_at.isoformat(),
+                "completed_at": trace.completed_at.isoformat() if trace.completed_at else None,
+                "steps": [
+                    {
+                        "step": step.name,
+                        "input": step.input_payload,
+                        "output": step.output_payload,
+                        "timestamp": step.timestamp.isoformat(),
+                    }
+                    for step in trace.steps
+                ],
+            }
+            for trace in self._trace_store.list_traces(conv.conversation_id)
+        ]
+        conv.eval_history = [
+            {key: value for key, value in event.payload.items() if key != "action_type"}
+            for event in self._event_log_store.list_events(conv.conversation_id)
+            if event.event_type == "action" and event.payload.get("action_type") == "evaluation_recorded"
+        ]
+
+    def _persist_turn_artifacts(
+        self,
+        *,
+        conv: ConversationRuntime,
+        turn: int,
+        started_at: str,
+        user_message: str,
+        reply: str,
+        flow_item: dict[str, Any],
+        trace_steps: list[dict[str, Any]],
+        eval_item: dict[str, Any],
+    ) -> None:
+        """Persist one simulator turn through the SQLite store boundary."""
+        self._state_store.set_spec_state(conv.conversation_id, SpecState(conv.spec_state))
+        self._state_store.set_execution_state(conv.conversation_id, ExecutionState(conv.execution_state))
+
+        micro_snapshot = self._micro_snapshot(flow_item["micro_state"])
+        self._conversation_store.append_turn(
+            ConversationTurn(
+                conversation_id=conv.conversation_id,
+                timestamp=datetime.fromisoformat(started_at),
+                inbound_type="borrower_message",
+                inbound_payload={"text": user_message},
+                spec_state_before=flow_item["state_before"],
+                spec_state_after=flow_item["state_after"],
+                micro_state=micro_snapshot,
+                classification=self._classification_result(flow_item["classification"]),
+                compliance=self._compliance_decision(flow_item["compliance"]),
+                policy=self._policy_decision_model(flow_item["policy"], flow_item["state_after"]),
+                action=ActionDecision(
+                    action_type="batch_actions" if flow_item["actions"] else None,
+                    parameters={"actions": flow_item["actions"]},
+                ),
+                outbound_message=reply,
+            )
+        )
+
+        if flow_item["classification"]:
+            self._event_log_store.log_classification(conv.conversation_id, flow_item["classification"])
+        for transition in flow_item["transitions"]:
+            self._event_log_store.log_transition(
+                conv.conversation_id,
+                transition["from_state"],
+                transition["to_state"],
+                datetime.fromisoformat(flow_item["timestamp"]),
+            )
+        for action in flow_item["actions"]:
+            self._event_log_store.log_action(
+                conv.conversation_id,
+                action["action"],
+                action.get("params", {}),
+            )
+        if flow_item["compliance"]:
+            self._event_log_store.log_compliance(conv.conversation_id, flow_item["compliance"])
+        self._event_log_store.log_action(
+            conv.conversation_id,
+            "evaluation_recorded",
+            eval_item,
+        )
+
+        trace_id = self._trace_store.start_trace(
+            conv.conversation_id,
+            turn,
+            started_at=datetime.fromisoformat(started_at),
+        )
+        for step in trace_steps:
+            self._trace_store.add_step(
+                trace_id,
+                step["step"],
+                input_payload=step.get("input", {}),
+                output_payload=step.get("output", {}),
+                timestamp=datetime.fromisoformat(step["timestamp"]),
+            )
+        completed_at = _now_iso()
+        self._trace_store.complete_trace(trace_id, completed_at=datetime.fromisoformat(completed_at))
+        conv.traces.append(
+            {
+                "trace_id": trace_id,
+                "turn": turn,
+                "started_at": started_at,
+                "completed_at": completed_at,
+                "steps": trace_steps,
+            }
+        )
+
+    def _micro_snapshot(self, payload: dict[str, Any] | None) -> MicroStateSnapshot | None:
+        """Convert UI micro-state payload into the domain snapshot model."""
+        if payload is None:
+            return None
+        return MicroStateSnapshot(**payload)
+
+    def _classification_result(self, payload: dict[str, str] | None) -> ClassificationResult | None:
+        """Convert UI classification payload into the domain model."""
+        if payload is None:
+            return None
+        return ClassificationResult(
+            label=payload["label"],
+            confidence=payload["confidence"],
+        )
+
+    def _compliance_decision(self, payload: dict[str, Any] | None) -> ComplianceDecision | None:
+        """Convert UI compliance payload into the domain model."""
+        if payload is None:
+            return None
+        reasons = [
+            reason
+            for reason, detected in {
+                "dnc": payload.get("dnc"),
+                "legal_threat": payload.get("legal_threat"),
+                "abuse": payload.get("abuse"),
+                "severe_hardship": payload.get("severe_hardship"),
+                "language_mismatch": payload.get("language_mismatch"),
+            }.items()
+            if detected
+        ]
+        return ComplianceDecision(
+            requires_escalation=payload["requires_escalation"],
+            reasons=reasons,
+            dnc_detected=payload["dnc"],
+            legal_threat_detected=payload["legal_threat"],
+            abuse_detected=payload["abuse"],
+            severe_hardship_detected=payload["severe_hardship"],
+            language_mismatch_risk=payload["language_mismatch"],
+        )
+
+    def _policy_decision_model(
+        self,
+        payload: dict[str, str] | None,
+        state_after: str,
+    ) -> PolicyDecision | None:
+        """Convert UI policy payload into the domain model."""
+        if payload is None:
+            return None
+        return PolicyDecision(
+            strategy=payload["strategy"],
+            candidate_next_spec_state=state_after,
+            policy_notes=payload["reason"],
+        )
+
+    def _bootstrap_model_registry(self) -> None:
+        """Register baseline local models in the durable model registry."""
+        baseline_versions = {
+            "pipeline_llm": "qwen3.5:4b-q8_0",
+            "judge_llm": "qwen3.5:4b-q8_0",
+            "compliance_embedding": "qwen3-embedding:4b",
+            "classification_model": "clf-rules-v0.1.0",
+            "micro_state_model": "micro-heuristics-v0.1.0",
+            "policy_model": "policy-rules-v0.1.0",
+            "response_model": "response-templates-v0.1.0",
+        }
+        for component, version in baseline_versions.items():
+            if self._model_registry.get_version(component) is None:
+                self._model_registry.set_version(
+                    component,
+                    version,
+                    description="Initialized for localhost simulation.",
+                    metadata={"provider": "ollama" if "llm" in component or "embedding" in component else "local"},
+                )
+
+    def _bootstrap_compliance_examples(self) -> None:
+        """Seed durable compliance examples for deterministic local checks."""
+        for category, text in {
+            "dnc": "please stop contacting me",
+            "legal": "I will file a legal complaint",
+            "abuse": "do not harass me",
+            "hardship": "I have a medical emergency",
+        }.items():
+            self._vector_store.upsert_example(category, text)
+
+    def _bump_model_patch(self, component: str, description: str) -> None:
+        """Bump a dotted local model version and persist the update."""
+        current = self._model_registry.get_version(component)
+        if current is None:
+            self._model_registry.set_version(component, "v0.1.0", description=description)
+            return
+        base, patch = current.rsplit(".", maxsplit=1)
+        next_version = f"{base}.{int(patch) + 1}"
+        self._model_registry.set_version(component, next_version, description=description)
 
     def _classify(self, message: str) -> dict[str, str]:
         text = message.lower()
@@ -750,7 +1001,7 @@ class LocalAgentSimulator:
             "total_violations": total_violations,
             "escalated": conv.spec_state == "escalated",
             "payment_confirmed": conv.spec_state == "payment_confirmed",
-            "model_versions": self._model_registry.versions,
+            "model_versions": self._model_registry.list_versions(),
         }
 
     def _is_allowed_transition(self, from_state: str, to_state: str) -> bool:

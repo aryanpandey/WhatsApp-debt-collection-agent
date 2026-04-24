@@ -35,7 +35,7 @@ def health() -> dict[str, str]:
 
 @app.get("/api/conversations")
 def conversations() -> dict[str, list[str]]:
-    """List available in-memory conversations."""
+    """List available local conversations."""
     return {"conversations": simulator.list_conversations()}
 
 
@@ -68,4 +68,3 @@ def reset(payload: ResetRequest) -> ResetResponse:
         reset=True,
         snapshot=snapshot,
     )
-
