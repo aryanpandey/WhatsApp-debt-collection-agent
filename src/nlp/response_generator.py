@@ -2,10 +2,10 @@
 
 from __future__ import annotations
 
-import re
 from dataclasses import dataclass
 
 from src.domain.models import ConversationContext, ResponsePlan
+from src.integrations.ollama_client import OllamaGenerateClient
 from src.nlp.llm_client import LLMClient
 from src.nlp.prompt_builder import PromptBuilder
 from src.state.micro_states import ProbabilisticMicroState
@@ -38,16 +38,6 @@ class ResponseComplianceReviewer:
         strategy: str,
     ) -> ComplianceMismatch | None:
         """Return mismatch details when the generated response violates output constraints."""
-        preferred_language = context.metadata.get("preferred_language")
-        if preferred_language in {"hindi", "hinglish", "romanized_hindi"} and not _looks_indic_romanized(response_text):
-            return ComplianceMismatch(
-                mismatch_type="language_mismatch",
-                guidance=(
-                    "Regenerate in the borrower's preferred romanized Hindi/Hinglish. "
-                    "Use simple conversational wording and keep compliance safeguards intact."
-                ),
-            )
-
         if strategy == "escalation_handoff" and not _contains_any(response_text, self._ESCALATION_PHRASES):
             return ComplianceMismatch(
                 mismatch_type="missing_escalation_handoff",
@@ -71,12 +61,12 @@ class ResponseGenerator:
 
     def __init__(
         self,
-        llm_client: LLMClient,
+        llm_client: LLMClient | None = None,
         prompt_builder: PromptBuilder | None = None,
         compliance_reviewer: ResponseComplianceReviewer | None = None,
     ) -> None:
         """Bind generation dependencies."""
-        self.llm_client = llm_client
+        self.llm_client = llm_client or OllamaGenerateClient()
         self.prompt_builder = prompt_builder or PromptBuilder()
         self.compliance_reviewer = compliance_reviewer or ResponseComplianceReviewer()
 
@@ -150,32 +140,13 @@ class ResponseGenerator:
         )
 
 
-def _looks_indic_romanized(text: str) -> bool:
-    """Detect romanized Hindi/Hinglish markers in generated text."""
-    markers = {
-        "aap",
-        "apka",
-        "aapka",
-        "ji",
-        "hai",
-        "hain",
-        "kya",
-        "kripya",
-        "dhanyavaad",
-        "samajh",
-        "kar",
-        "karein",
-        "nahi",
-    }
-    tokens = set(re.findall(r"[a-zA-Z]+", text.casefold()))
-    return bool(tokens & markers)
-
-
 def _contains_sensitive_amount(text: str) -> bool:
     """Detect account/payment amount disclosure."""
     lowered = text.casefold()
     if "₹" in text or "inr" in lowered or "rs." in lowered or "rs " in lowered:
         return True
+    import re
+
     return bool(re.search(r"\b\d{2,}(?:,\d{2,3})+\b", text))
 
 

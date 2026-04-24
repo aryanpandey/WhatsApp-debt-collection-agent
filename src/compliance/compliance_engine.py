@@ -44,19 +44,14 @@ class ComplianceEngine:
     def evaluate(self, text: str, context: ConversationContext) -> ComplianceDecision:
         """Return final compliance decision used by policy override logic."""
         rule_flags = self.rule_layer.detect(text)
-        language_mismatch = _language_mismatch(context)
         if rule_flags.critical:
-            reasons = list(rule_flags.matched_rules)
-            if language_mismatch:
-                reasons.append("language_mismatch")
             return ComplianceDecision(
                 requires_escalation=True,
-                reasons=_dedupe(reasons),
+                reasons=_dedupe(list(rule_flags.matched_rules)),
                 dnc_detected=rule_flags.dnc,
                 legal_threat_detected=rule_flags.legal_threat,
                 abuse_detected=rule_flags.abuse,
                 severe_hardship_detected=rule_flags.severe_hardship,
-                language_mismatch_risk=language_mismatch,
             )
 
         scores = self.embedding_layer.score(text)
@@ -75,9 +70,6 @@ class ComplianceEngine:
         elif dominant_score >= self.thresholds.ignore_min:
             reasons.append(f"semantic_low_signal_{dominant_category}")
 
-        if language_mismatch:
-            reasons.append("language_mismatch")
-
         requires_escalation = rule_flags.critical or semantic_violation
         return ComplianceDecision(
             requires_escalation=requires_escalation,
@@ -88,7 +80,6 @@ class ComplianceEngine:
             abuse_detected=rule_flags.abuse or _semantic_category_hit("abuse", dominant_category, semantic_violation),
             severe_hardship_detected=rule_flags.severe_hardship
             or _semantic_category_hit("severe_hardship", dominant_category, semantic_violation),
-            language_mismatch_risk=language_mismatch,
         )
 
 
@@ -106,13 +97,6 @@ def _dominant_category(scores: EmbeddingScores) -> tuple[str, float]:
 def _semantic_category_hit(category: str, dominant_category: str, semantic_violation: bool) -> bool:
     """Return whether semantic scoring escalated a specific category."""
     return semantic_violation and dominant_category == category
-
-
-def _language_mismatch(context: ConversationContext) -> bool:
-    """Detect language mismatch from context metadata when available."""
-    expected = context.metadata.get("expected_language")
-    detected = context.metadata.get("detected_language")
-    return bool(expected and detected and expected != detected)
 
 
 def _dedupe(items: list[str]) -> list[str]:

@@ -64,7 +64,6 @@ class ComplianceDecision:
     legal_threat_detected: bool = False
     abuse_detected: bool = False
     severe_hardship_detected: bool = False
-    language_mismatch_risk: bool = False
 
 
 @dataclass(slots=True)

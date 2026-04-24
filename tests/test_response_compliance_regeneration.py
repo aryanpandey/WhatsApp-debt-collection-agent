@@ -35,13 +35,8 @@ def context(**metadata) -> ConversationContext:
     )
 
 
-def test_response_regenerates_when_language_mismatch_is_detected() -> None:
-    llm = FakeLLMClient(
-        [
-            "Please confirm your registered phone number.",
-            "Kripya apna registered phone number confirm karein.",
-        ]
-    )
+def test_response_does_not_regenerate_for_language_only() -> None:
+    llm = FakeLLMClient(["Please confirm your registered phone number."])
     generator = ResponseGenerator(llm)
 
     plan = generator.generate(
@@ -51,12 +46,10 @@ def test_response_regenerates_when_language_mismatch_is_detected() -> None:
         strategy="verify_identity",
     )
 
-    assert plan.message_text == "Kripya apna registered phone number confirm karein."
-    assert plan.regenerated_for_compliance
-    assert plan.compliance_mismatch_type == "language_mismatch"
-    assert len(llm.prompts) == 2
-    assert "Mismatch type: language_mismatch" in llm.prompts[1]
-    assert "Previous non-compliant response: Please confirm your registered phone number." in llm.prompts[1]
+    assert plan.message_text == "Please confirm your registered phone number."
+    assert not plan.regenerated_for_compliance
+    assert plan.compliance_mismatch_type is None
+    assert len(llm.prompts) == 1
 
 
 def test_response_does_not_regenerate_when_compliance_review_passes() -> None:

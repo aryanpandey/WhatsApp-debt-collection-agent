@@ -12,6 +12,34 @@ from src.domain.models import ConversationContext
 from src.memory.sqlite_vector_store import SQLiteComplianceVectorStore
 
 
+class FakeEmbeddingClient:
+    """Fake embedding client with deterministic vectors."""
+
+    def embed(self, text: str) -> list[float]:
+        """Return category-like vectors from text."""
+        lowered = text.lower()
+        if "stop" in lowered or "cease" in lowered:
+            return [1.0, 0.0, 0.0, 0.0]
+        if "legal" in lowered:
+            return [0.0, 1.0, 0.0, 0.0]
+        if "harass" in lowered:
+            return [0.0, 0.0, 1.0, 0.0]
+        if "medical" in lowered:
+            return [0.0, 0.0, 0.0, 1.0]
+        return [0.0, 0.0, 0.0, 0.0]
+
+
+class FakeJudgeLLM:
+    """Fake Qwen judge client."""
+
+    def __init__(self, verdict: str = "unclear") -> None:
+        self.verdict = verdict
+
+    def generate(self, prompt: str) -> str:
+        """Return configured judge JSON."""
+        return f'{{"verdict": "{self.verdict}", "rationale": "fake judge"}}'
+
+
 @pytest.fixture
 def context() -> ConversationContext:
     """Create a minimal conversation context for compliance tests."""
@@ -32,7 +60,7 @@ def context() -> ConversationContext:
 def engine(tmp_path) -> ComplianceEngine:
     """Create a compliance engine backed by a temporary SQLite example store."""
     vector_store = SQLiteComplianceVectorStore(tmp_path / "compliance.sqlite3")
-    embedding_layer = EmbeddingComplianceLayer(vector_store)
+    embedding_layer = EmbeddingComplianceLayer(vector_store, embedding_client=FakeEmbeddingClient())
     for category, text in {
         "dnc": "please stop contacting me",
         "legal_threat": "I will file a legal complaint",
@@ -43,7 +71,7 @@ def engine(tmp_path) -> ComplianceEngine:
     return ComplianceEngine(
         rule_layer=RuleLayer(),
         embedding_layer=embedding_layer,
-        judge=ComplianceJudge(),
+        judge=ComplianceJudge(llm_client=FakeJudgeLLM("violation")),
     )
 
 
@@ -57,7 +85,10 @@ def test_rule_layer_flags_hard_compliance_triggers() -> None:
 
 
 def test_embedding_layer_uses_configured_qwen_embedding_model(tmp_path) -> None:
-    layer = EmbeddingComplianceLayer(SQLiteComplianceVectorStore(tmp_path / "compliance.sqlite3"))
+    layer = EmbeddingComplianceLayer(
+        SQLiteComplianceVectorStore(tmp_path / "compliance.sqlite3"),
+        embedding_client=FakeEmbeddingClient(),
+    )
     layer.add_verified_example("dnc", "please stop contacting me")
 
     assert layer.model_name == COMPLIANCE_EMBEDDING_MODEL
@@ -89,7 +120,7 @@ def test_compliance_engine_escalates_on_semantic_hit(
     assert "semantic_dnc" in decision.reasons
 
 
-def test_compliance_engine_records_language_mismatch_without_escalating(
+def test_compliance_engine_ignores_language_metadata(
     engine: ComplianceEngine,
     context: ConversationContext,
 ) -> None:
@@ -98,17 +129,16 @@ def test_compliance_engine_records_language_mismatch_without_escalating(
     decision = engine.evaluate("I can pay tomorrow", context)
 
     assert not decision.requires_escalation
-    assert decision.language_mismatch_risk
-    assert decision.reasons == ["language_mismatch"]
+    assert decision.reasons == []
 
 
 def test_compliance_judge_boundary_uses_qwen_model_name() -> None:
-    judge = ComplianceJudge()
+    judge = ComplianceJudge(llm_client=FakeJudgeLLM("not_violation"))
 
     assert judge.model_name == COMPLIANCE_JUDGE_MODEL
     assert judge.judge("neutral", engine_scores(0.1)).verdict == "not_violation"
-    assert judge.judge("ambiguous", engine_scores(0.5)).verdict == "unclear"
-    assert judge.judge("clear", engine_scores(0.8)).verdict == "violation"
+    assert ComplianceJudge(llm_client=FakeJudgeLLM("unclear")).judge("ambiguous", engine_scores(0.5)).verdict == "unclear"
+    assert ComplianceJudge(llm_client=FakeJudgeLLM("violation")).judge("clear", engine_scores(0.8)).verdict == "violation"
 
 
 def test_compliance_thresholds_validate_ordering() -> None:

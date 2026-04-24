@@ -5,6 +5,9 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from src.compliance.embedding_layer import EmbeddingScores
+from src.integrations.ollama_client import OllamaGenerateClient
+from src.nlp.json_output import parse_json_object
+from src.nlp.llm_client import LLMClient
 
 
 COMPLIANCE_JUDGE_MODEL = "qwen3.5:4b-q8_0"
@@ -25,29 +28,34 @@ class ComplianceJudge:
         self,
         *,
         model_name: str = COMPLIANCE_JUDGE_MODEL,
-        violation_threshold: float = 0.72,
-        unclear_threshold: float = 0.45,
+        llm_client: LLMClient | None = None,
     ) -> None:
-        """Configure the judge boundary without making live model calls yet."""
-        if not 0.0 <= unclear_threshold <= violation_threshold <= 1.0:
-            raise ValueError("judge thresholds must satisfy 0 <= unclear <= violation <= 1.")
+        """Configure the Qwen/Ollama judge boundary."""
         self.model_name = model_name
-        self.violation_threshold = violation_threshold
-        self.unclear_threshold = unclear_threshold
+        self.llm_client = llm_client or OllamaGenerateClient(model=model_name)
 
     def judge(self, text: str, scores: EmbeddingScores) -> JudgeDecision:
         """Return violation/not_violation/unclear for ambiguous cases."""
-        if scores.highest >= self.violation_threshold:
-            return JudgeDecision(
-                verdict="violation",
-                rationale="Semantic compliance score crossed judge violation threshold.",
-            )
-        if scores.highest >= self.unclear_threshold:
-            return JudgeDecision(
-                verdict="unclear",
-                rationale="Semantic compliance score is ambiguous and requires human-safe handling.",
-            )
+        payload = parse_json_object(self.llm_client.generate(_judge_prompt(text, scores)))
+        verdict = str(payload.get("verdict", "unclear"))
+        if verdict not in {"violation", "not_violation", "unclear"}:
+            verdict = "unclear"
         return JudgeDecision(
-            verdict="not_violation",
-            rationale="No compliance score crossed the judge ambiguity threshold.",
+            verdict=verdict,
+            rationale=str(payload.get("rationale", "Qwen compliance judge output.")),
         )
+
+
+def _judge_prompt(text: str, scores: EmbeddingScores) -> str:
+    """Build a JSON-only compliance judge prompt."""
+    return "\n".join(
+        [
+            "Judge whether this borrower message contains a compliance trigger.",
+            "Return only JSON with keys: verdict, rationale.",
+            "Allowed verdicts: violation, not_violation, unclear.",
+            "Compliance triggers: do-not-contact, legal threat, abuse/harassment, severe hardship.",
+            f"Embedding scores: dnc={scores.dnc}, legal_threat={scores.legal_threat}, "
+            f"abuse={scores.abuse}, severe_hardship={scores.severe_hardship}",
+            f"Borrower message: {text}",
+        ]
+    )

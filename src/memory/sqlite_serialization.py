@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import json
-from dataclasses import asdict
+from dataclasses import asdict, fields, is_dataclass
 from datetime import datetime
 from typing import Any
 
@@ -164,6 +164,9 @@ def _optional_model(payload: str | None, model_type: type) -> Any:
     data = loads_json(payload)
     if data is None:
         return None
+    if is_dataclass(model_type):
+        allowed_fields = {field.name for field in fields(model_type)}
+        data = {key: value for key, value in data.items() if key in allowed_fields}
     return model_type(**data)
 
 

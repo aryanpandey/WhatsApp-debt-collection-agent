@@ -12,8 +12,10 @@ from typing import Any
 
 from src.domain.models import (
     ActionDecision,
+    BorrowerMessage,
     ClassificationResult,
     ComplianceDecision,
+    ConversationContext,
     ConversationTurn,
     MicroStateSnapshot,
     PolicyDecision,
@@ -24,7 +26,10 @@ from src.memory.sqlite_model_registry import SQLiteModelRegistry
 from src.memory.sqlite_state_store import SQLiteStateStore
 from src.memory.sqlite_trace_store import SQLiteTraceStore
 from src.memory.sqlite_vector_store import SQLiteComplianceVectorStore
+from src.nlp.classification_engine import ClassificationEngine
+from src.nlp.micro_state_engine import MicroStateEngine
 from src.state.execution_states import ExecutionState
+from src.state.micro_states import ProbabilisticMicroState
 from src.state.spec_states import SpecState
 
 
@@ -82,7 +87,13 @@ class ConversationRuntime:
 class LocalAgentSimulator:
     """Local runtime that emulates core agent architecture for UI testing."""
 
-    def __init__(self, db_path: str | Path = Path("data/conversation_agent.sqlite3")) -> None:
+    def __init__(
+        self,
+        db_path: str | Path = Path("data/conversation_agent.sqlite3"),
+        *,
+        classification_engine: ClassificationEngine | None = None,
+        micro_state_engine: MicroStateEngine | None = None,
+    ) -> None:
         self._lock = threading.RLock()
         self._db_path = Path(db_path)
         self._state_store = SQLiteStateStore(self._db_path)
@@ -91,6 +102,8 @@ class LocalAgentSimulator:
         self._trace_store = SQLiteTraceStore(self._db_path)
         self._model_registry = SQLiteModelRegistry(self._db_path)
         self._vector_store = SQLiteComplianceVectorStore(self._db_path)
+        self._classification_engine = classification_engine or ClassificationEngine()
+        self._micro_state_engine = micro_state_engine or MicroStateEngine()
         self._conversations: dict[str, ConversationRuntime] = {}
         self._bootstrap_model_registry()
         self._bootstrap_compliance_examples()
@@ -226,7 +239,7 @@ class LocalAgentSimulator:
                 return {"reply": reply, "snapshot": self.snapshot(conversation_id)}
 
             conv.execution_state = "classification_pending"
-            classification = self._classify(message)
+            classification = self._classify(message, conv)
             trace_steps.append(
                 {
                     "step": "classification",
@@ -237,7 +250,7 @@ class LocalAgentSimulator:
             )
 
             conv.execution_state = "policy_decision_pending"
-            micro_state = self._infer_micro_state(message, conv.spec_state, conv.dpd)
+            micro_state = self._infer_micro_state(message, conv)
             trace_steps.append(
                 {
                     "step": "micro_state_inference",
@@ -411,6 +424,34 @@ class LocalAgentSimulator:
             conv.execution_state = self._state_store.get_execution_state(conversation_id).value
             self._hydrate_conversation_from_db(conv)
         return self._conversations[conversation_id]
+
+    def _borrower_message(self, text: str, conv: ConversationRuntime) -> BorrowerMessage:
+        """Create a domain borrower message for core inference engines."""
+        return BorrowerMessage(
+            conversation_id=conv.conversation_id,
+            borrower_id=conv.borrower_id,
+            text=text,
+            received_at=datetime.now(UTC),
+            channel="localhost",
+        )
+
+    def _conversation_context(self, conv: ConversationRuntime) -> ConversationContext:
+        """Create a domain context for core inference engines."""
+        return ConversationContext(
+            conversation_id=conv.conversation_id,
+            borrower_id=conv.borrower_id,
+            spec_state=conv.spec_state,
+            execution_state=conv.execution_state,
+            micro_state=None,
+            pos=conv.pos,
+            tos=conv.tos,
+            settlement_floor=conv.settlement_floor,
+            metadata={
+                "dpd": conv.dpd,
+                "language": conv.language,
+                "zone": conv.zone,
+            },
+        )
 
     def _hydrate_conversation_from_db(self, conv: ConversationRuntime) -> None:
         """Load persisted conversation artifacts into the transient UI view."""
@@ -595,7 +636,6 @@ class LocalAgentSimulator:
                 "legal_threat": payload.get("legal_threat"),
                 "abuse": payload.get("abuse"),
                 "severe_hardship": payload.get("severe_hardship"),
-                "language_mismatch": payload.get("language_mismatch"),
             }.items()
             if detected
         ]
@@ -606,7 +646,6 @@ class LocalAgentSimulator:
             legal_threat_detected=payload["legal_threat"],
             abuse_detected=payload["abuse"],
             severe_hardship_detected=payload["severe_hardship"],
-            language_mismatch_risk=payload["language_mismatch"],
         )
 
     def _policy_decision_model(
@@ -663,111 +702,19 @@ class LocalAgentSimulator:
         next_version = f"{base}.{int(patch) + 1}"
         self._model_registry.set_version(component, next_version, description=description)
 
-    def _classify(self, message: str) -> dict[str, str]:
-        text = message.lower()
-        if self._contains(text, ["settlement", "discount", "partial", "kam amount", "reduce"]):
-            return {"label": "wants_settlement", "confidence": "high"}
-        if self._contains(text, ["foreclose", "full amount", "close loan", "closure"]):
-            return {"label": "wants_closure", "confidence": "high"}
-        if self._contains(text, ["cannot pay", "can't pay", "job lost", "medical", "hospital"]):
-            return {"label": "hardship", "confidence": "high"}
-        if self._contains(text, ["not paying", "won't pay", "refuse", "never pay"]):
-            return {"label": "refuses", "confidence": "high"}
-        if self._contains(text, ["wrong amount", "not my loan", "dispute", "incorrect"]):
-            return {"label": "disputes", "confidence": "high"}
-        if self._contains(text, ["later", "tomorrow", "next week", "need time", "few days"]):
-            return {"label": "asks_time", "confidence": "medium"}
-        return {"label": "unclear", "confidence": "low"}
-
-    def _infer_micro_state(self, message: str, state: str, dpd: int) -> _MicroState:
-        text = message.lower()
-
-        if self._contains(text, ["full amount", "foreclose", "close today"]):
-            atp = "can_pay_full"
-        elif self._contains(text, ["partial", "discount", "settlement", "less amount"]):
-            atp = "can_pay_partial"
-        elif self._contains(text, ["cannot pay", "can't pay", "job lost", "medical"]):
-            atp = "cannot_pay"
-        else:
-            atp = "unknown"
-
-        if self._contains(text, ["ok", "yes", "will pay", "can pay", "done"]):
-            wtp = "willing"
-        elif self._contains(text, ["maybe", "later", "need time", "not sure"]):
-            wtp = "hesitant"
-        elif self._contains(text, ["won't pay", "refuse", "never"]):
-            wtp = "refusing"
-        else:
-            wtp = "unknown"
-
-        if self._contains(text, ["fraud", "legal", "court", "dispute", "wrong amount"]):
-            trust = "low"
-        elif wtp == "willing":
-            trust = "high"
-        else:
-            trust = "medium"
-
-        if self._contains(text, ["idiot", "stupid", "harass", "abuse"]):
-            cooperation = "hostile"
-        elif self._contains(text, ["later", "busy", "call later"]):
-            cooperation = "evasive"
-        else:
-            cooperation = "cooperative"
-
-        urgency = "high" if dpd >= 90 else "medium" if dpd >= 45 else "low"
-
-        if state in {"new", "message_received", "verification", "intent_asked"}:
-            phase = "discovery"
-        elif state in {"settlement_explained", "amount_pending", "amount_sent"}:
-            phase = "negotiation"
-        else:
-            phase = "commitment"
-
-        settlement_state = None
-        amount_state = None
-        commitment_state = None
-
-        if state == "settlement_explained":
-            if self._contains(text, ["explain", "confused", "don't understand"]):
-                settlement_state = "confused"
-            elif self._contains(text, ["why so much", "too high", "not fair"]):
-                settlement_state = "skeptical"
-            elif self._contains(text, ["counter", "reduce", "less"]):
-                settlement_state = "negotiating"
-            else:
-                settlement_state = "understands_options"
-
-        if state == "amount_sent":
-            if self._contains(text, ["accept", "ok", "agreed", "done"]):
-                amount_state = "accepts_amount"
-            elif self._contains(text, ["less", "reduce", "too much", "counter"]):
-                amount_state = "counters_lower"
-            elif self._contains(text, ["time", "later", "tomorrow"]):
-                amount_state = "asks_time"
-            elif self._contains(text, ["no", "cannot", "reject"]):
-                amount_state = "rejects"
-            else:
-                amount_state = "asks_time"
-
-        if state == "date_amount_asked":
-            if self._has_future_date(text) or self._contains(text, ["tomorrow", "next week"]):
-                commitment_state = "strong_commitment"
-            elif self._contains(text, ["soon", "later"]):
-                commitment_state = "weak_commitment"
-            else:
-                commitment_state = "vague_commitment"
-
-        return _MicroState(
-            ability_to_pay=atp,
-            willingness_to_pay=wtp,
-            trust_level=trust,
-            cooperation_level=cooperation,
-            urgency_sensitivity=urgency,
-            negotiation_phase=phase,
-            settlement_state=settlement_state,
-            amount_response_state=amount_state,
-            commitment_state=commitment_state,
+    def _classify(self, message: str, conv: ConversationRuntime) -> dict[str, str]:
+        result = self._classification_engine.classify(
+            self._borrower_message(message, conv),
+            self._conversation_context(conv),
         )
+        return {"label": result.label, "confidence": result.confidence}
+
+    def _infer_micro_state(self, message: str, conv: ConversationRuntime) -> _MicroState:
+        state = self._micro_state_engine.infer(
+            self._borrower_message(message, conv),
+            self._conversation_context(conv),
+        )
+        return _micro_state_from_belief(state)
 
     def _compliance_check(self, message: str, classification: str, expected_language: str) -> dict[str, Any]:
         text = message.lower()
@@ -785,7 +732,6 @@ class LocalAgentSimulator:
             "classification_hardship": classification == "hardship",
             "requires_escalation": dnc or legal or abuse or severe_hardship,
             "language_detected": language_detected,
-            "language_mismatch": expected_language != language_detected and expected_language != "en",
         }
 
     def _policy_decision(
@@ -1062,6 +1008,19 @@ class _MicroState:
     settlement_state: str | None = None
     amount_response_state: str | None = None
     commitment_state: str | None = None
+
+
+def _micro_state_from_belief(state: ProbabilisticMicroState) -> _MicroState:
+    """Project probabilistic belief state into the simulator's UI snapshot shape."""
+    projected = state.projected_labels(min_probability=0.0, min_margin=0.0)
+    return _MicroState(
+        ability_to_pay=projected["atp"].label,
+        willingness_to_pay=projected["wtp"].label,
+        trust_level=projected["trust"].label,
+        cooperation_level=projected["cooperation"].label,
+        urgency_sensitivity=projected["urgency"].label,
+        negotiation_phase=projected["phase"].label,
+    )
 
 
 def _now_iso() -> str:

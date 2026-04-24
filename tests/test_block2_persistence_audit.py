@@ -6,7 +6,7 @@ from datetime import UTC, datetime
 
 import pytest
 
-from src.domain.models import ConversationTurn
+from src.domain.models import ClassificationResult, ConversationTurn
 from src.local_runtime.simulator import LocalAgentSimulator
 from src.memory.sqlite_conversation_store import SQLiteConversationStore
 from src.memory.sqlite_event_log_store import SQLiteEventLogStore
@@ -195,7 +195,11 @@ def test_sqlite_vector_store_persists_examples_and_scores(tmp_path) -> None:
 
 def test_local_runtime_persists_chat_turn_to_sqlite(tmp_path) -> None:
     db_path = tmp_path / "conversation_agent.sqlite3"
-    simulator = LocalAgentSimulator(db_path)
+    simulator = LocalAgentSimulator(
+        db_path,
+        classification_engine=FakeClassificationEngine(),
+        micro_state_engine=FakeMicroStateEngine(),
+    )
 
     result = simulator.process_user_message("c-local", "hello")
     assert result["reply"]
@@ -217,7 +221,11 @@ def test_local_runtime_persists_chat_turn_to_sqlite(tmp_path) -> None:
     assert trace_store.list_traces("c-local")[0].steps[0].name == "classification"
     assert model_registry.get_version("pipeline_llm") == "qwen3.5:4b-q8_0"
 
-    reloaded = LocalAgentSimulator(db_path)
+    reloaded = LocalAgentSimulator(
+        db_path,
+        classification_engine=FakeClassificationEngine(),
+        micro_state_engine=FakeMicroStateEngine(),
+    )
     snapshot = reloaded.snapshot("c-local")
     assert snapshot["messages"][0]["text"] == "hello"
     assert snapshot["execution_flow"][0]["state_after"] == "message_received"
@@ -229,3 +237,26 @@ def test_local_runtime_persists_chat_turn_to_sqlite(tmp_path) -> None:
     event_store.close()
     trace_store.close()
     model_registry.close()
+
+
+class FakeClassificationEngine:
+    """Fake model-backed classification engine for runtime tests."""
+
+    def classify(self, message, context):
+        """Return deterministic classification result."""
+        return ClassificationResult(label="unclear", confidence="low")
+
+
+class FakeMicroStateEngine:
+    """Fake model-backed micro-state engine for runtime tests."""
+
+    def infer(self, message, context):
+        """Return deterministic micro-state belief."""
+        return ProbabilisticMicroState.from_likelihoods(
+            atp={"unknown": 1.0},
+            wtp={"unknown": 1.0},
+            trust={"medium": 1.0},
+            cooperation={"cooperative": 1.0},
+            urgency={"medium": 1.0},
+            phase={"discovery": 1.0},
+        )
