@@ -6,8 +6,8 @@ from datetime import UTC, datetime
 
 import pytest
 
-from src.domain.models import ClassificationResult, ConversationTurn
-from src.local_runtime.simulator import LocalAgentSimulator
+from src.domain.models import ClassificationResult, ComplianceDecision, ConversationTurn, ResponsePlan
+from src.local_runtime.orchestrator_runtime import OrchestratorLocalRuntime
 from src.memory.sqlite_conversation_store import SQLiteConversationStore
 from src.memory.sqlite_event_log_store import SQLiteEventLogStore
 from src.memory.sqlite_model_registry import SQLiteModelRegistry
@@ -195,13 +195,15 @@ def test_sqlite_vector_store_persists_examples_and_scores(tmp_path) -> None:
 
 def test_local_runtime_persists_chat_turn_to_sqlite(tmp_path) -> None:
     db_path = tmp_path / "conversation_agent.sqlite3"
-    simulator = LocalAgentSimulator(
+    runtime = OrchestratorLocalRuntime(
         db_path,
         classification_engine=FakeClassificationEngine(),
         micro_state_engine=FakeMicroStateEngine(),
+        compliance_engine=FakeComplianceEngine(),
+        response_generator=FakeResponseGenerator(),
     )
 
-    result = simulator.process_user_message("c-local", "hello")
+    result = runtime.process_user_message("c-local", "hello")
     assert result["reply"]
 
     state_store = SQLiteStateStore(db_path)
@@ -214,17 +216,18 @@ def test_local_runtime_persists_chat_turn_to_sqlite(tmp_path) -> None:
     assert conversation_store.get_full_conversation("c-local")[0].outbound_message == result["reply"]
     assert [event.event_type for event in event_store.list_events("c-local")] == [
         "classification",
-        "transition",
         "compliance",
-        "action",
+        "transition",
     ]
     assert trace_store.list_traces("c-local")[0].steps[0].name == "classification"
     assert model_registry.get_version("pipeline_llm") == "qwen3.5:4b-q8_0"
 
-    reloaded = LocalAgentSimulator(
+    reloaded = OrchestratorLocalRuntime(
         db_path,
         classification_engine=FakeClassificationEngine(),
         micro_state_engine=FakeMicroStateEngine(),
+        compliance_engine=FakeComplianceEngine(),
+        response_generator=FakeResponseGenerator(),
     )
     snapshot = reloaded.snapshot("c-local")
     assert snapshot["messages"][0]["text"] == "hello"
@@ -260,3 +263,19 @@ class FakeMicroStateEngine:
             urgency={"medium": 1.0},
             phase={"discovery": 1.0},
         )
+
+
+class FakeComplianceEngine:
+    """Fake compliance engine for runtime tests."""
+
+    def evaluate(self, text, context):
+        """Return non-escalating compliance decision."""
+        return ComplianceDecision(requires_escalation=False)
+
+
+class FakeResponseGenerator:
+    """Fake response generator for runtime tests."""
+
+    def generate(self, **kwargs):
+        """Return deterministic response."""
+        return ResponsePlan(language="english", style_guardrails=[], message_text="agent response")

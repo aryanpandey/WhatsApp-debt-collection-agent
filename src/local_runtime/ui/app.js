@@ -8,6 +8,7 @@ const stateSummary = document.getElementById("stateSummary");
 const metrics = document.getElementById("metrics");
 const modelVersions = document.getElementById("modelVersions");
 const executionFlow = document.getElementById("executionFlow");
+const evalHistory = document.getElementById("evalHistory");
 const traces = document.getElementById("traces");
 const modelUpdates = document.getElementById("modelUpdates");
 
@@ -89,6 +90,7 @@ function renderAll(snapshot) {
   renderKV(metrics, snapshot.metrics || {});
   renderKV(modelVersions, snapshot.model_versions || {});
   renderExecutionFlow(snapshot.execution_flow || []);
+  renderEvalHistory(snapshot.eval_history || []);
   renderTraces(snapshot.traces || []);
   renderModelUpdates(snapshot.model_updates || []);
 }
@@ -205,6 +207,29 @@ function renderTraces(traceItems) {
     .join("");
 }
 
+function renderEvalHistory(items) {
+  if (!items.length) {
+    evalHistory.innerHTML = `<div class="muted">No evaluation history yet.</div>`;
+    return;
+  }
+  evalHistory.innerHTML = items
+    .slice()
+    .reverse()
+    .map((item) => {
+      const violations = (item.violations || [])
+        .map((violation) => `${escapeHtml(violation.rule)}: ${escapeHtml(violation.explanation)}`)
+        .join("<br/>");
+      return `
+        <div class="trace">
+          <div><strong>Turn ${item.turn}</strong> • quality ${formatValue(item.quality_score)} • risk ${formatValue(item.risk_score)}</div>
+          <div>${escapeHtml(item.summary || "")}</div>
+          <div class="muted">${violations || "No violations."}</div>
+        </div>
+      `;
+    })
+    .join("");
+}
+
 function renderModelUpdates(items) {
   if (!items.length) {
     modelUpdates.innerHTML = `<div class="muted">No updates recorded.</div>`;
@@ -241,4 +266,3 @@ function escapeHtml(input) {
 }
 
 refreshState();
-

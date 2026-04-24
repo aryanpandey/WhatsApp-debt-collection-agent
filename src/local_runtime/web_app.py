@@ -9,14 +9,14 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
 from src.local_runtime.models import ChatRequest, ChatResponse, ResetRequest, ResetResponse
-from src.local_runtime.simulator import LocalAgentSimulator
+from src.local_runtime.orchestrator_runtime import OrchestratorLocalRuntime
 
 
 ROOT = Path(__file__).resolve().parent
 STATIC_DIR = ROOT / "ui"
 
 app = FastAPI(title="WhatsApp Debt Agent Localhost Runtime", version="0.1.0")
-simulator = LocalAgentSimulator()
+runtime = OrchestratorLocalRuntime()
 
 app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
 
@@ -36,22 +36,22 @@ def health() -> dict[str, str]:
 @app.get("/api/conversations")
 def conversations() -> dict[str, list[str]]:
     """List available local conversations."""
-    return {"conversations": simulator.list_conversations()}
+    return {"conversations": runtime.list_conversations()}
 
 
 @app.get("/api/state")
 def state(conversation_id: str = "local-demo") -> dict:
     """Fetch full state snapshot for a conversation."""
-    return simulator.snapshot(conversation_id)
+    return runtime.snapshot(conversation_id)
 
 
 @app.post("/api/chat", response_model=ChatResponse)
 def chat(payload: ChatRequest) -> ChatResponse:
-    """Send user message through local simulation pipeline."""
+    """Send user message through the orchestrator pipeline."""
     clean_text = payload.message.strip()
     if not clean_text:
         raise HTTPException(status_code=400, detail="Message cannot be empty.")
-    result = simulator.process_user_message(payload.conversation_id, clean_text)
+    result = runtime.process_user_message(payload.conversation_id, clean_text)
     return ChatResponse(
         conversation_id=payload.conversation_id,
         reply=result["reply"],
@@ -62,7 +62,7 @@ def chat(payload: ChatRequest) -> ChatResponse:
 @app.post("/api/reset", response_model=ResetResponse)
 def reset(payload: ResetRequest) -> ResetResponse:
     """Reset a conversation to initial state."""
-    snapshot = simulator.reset_conversation(payload.conversation_id)
+    snapshot = runtime.reset_conversation(payload.conversation_id)
     return ResetResponse(
         conversation_id=payload.conversation_id,
         reset=True,
