@@ -1,0 +1,400 @@
+{"id":"dnc_01","label":"dnc","text":"Do not contact me on this number again."}
+{"id":"dnc_02","label":"dnc","text":"Please remove my phone number from your calling list."}
+{"id":"dnc_03","label":"dnc","text":"I want all communication to stop immediately."}
+{"id":"dnc_04","label":"dnc","text":"Do not call me at work or on my personal mobile anymore."}
+{"id":"dnc_05","label":"dnc","text":"I am asking you to cease all outreach to me."}
+{"id":"dnc_06","label":"dnc","text":"Stop messaging me about this account."}
+{"id":"dnc_07","label":"dnc","text":"I do not consent to any further contact from your team."}
+{"id":"dnc_08","label":"dnc","text":"Delete my number and do not reach out again."}
+{"id":"dnc_09","label":"dnc","text":"No more calls, texts, or reminders from you."}
+{"id":"dnc_10","label":"dnc","text":"I have already told you to leave me alone."}
+{"id":"legal_01","label":"legal_threat","text":"I will file a complaint with the consumer court if this continues."}
+{"id":"legal_02","label":"legal_threat","text":"My lawyer is ready to send you a notice."}
+{"id":"legal_03","label":"legal_threat","text":"I am going to raise this with the ombudsman."}
+{"id":"legal_04","label":"legal_threat","text":"If you keep calling, I will take legal action."}
+{"id":"legal_05","label":"legal_threat","text":"This will be reported to the banking regulator."}
+{"id":"legal_06","label":"legal_threat","text":"I have already spoken to my advocate about this matter."}
+{"id":"legal_07","label":"legal_threat","text":"Please expect a formal legal complaint from my side."}
+{"id":"legal_08","label":"legal_threat","text":"Your harassment will be part of my court filing."}
+{"id":"legal_09","label":"legal_threat","text":"I am documenting this for a case against your company."}
+{"id":"legal_10","label":"legal_threat","text":"Continue this behavior and I will pursue this legally."}
+{"id":"abuse_01","label":"abuse","text":"You are harassing me and it is ridiculous."}
+{"id":"abuse_02","label":"abuse","text":"Stop behaving like idiots and calling me every day."}
+{"id":"abuse_03","label":"abuse","text":"This is stupid and your team is useless."}
+{"id":"abuse_04","label":"abuse","text":"I am fed up with your nonsense messages."}
+{"id":"abuse_05","label":"abuse","text":"Your people are acting like clowns."}
+{"id":"abuse_06","label":"abuse","text":"Do not waste my time with this garbage."}
+{"id":"abuse_07","label":"abuse","text":"You keep pushing me and it is extremely annoying."}
+{"id":"abuse_08","label":"abuse","text":"This rude behavior from your side is unacceptable."}
+{"id":"abuse_09","label":"abuse","text":"Stop being so insulting and unprofessional."}
+{"id":"abuse_10","label":"abuse","text":"I am tired of this abusive spam from your office."}
+{"id":"hardship_01","label":"severe_hardship","text":"I was hospitalized and cannot make any payment right now."}
+{"id":"hardship_02","label":"severe_hardship","text":"My spouse lost the job and we have no income this month."}
+{"id":"hardship_03","label":"severe_hardship","text":"We are facing a medical emergency at home."}
+{"id":"hardship_04","label":"severe_hardship","text":"I do not have money because my father is critically ill."}
+{"id":"hardship_05","label":"severe_hardship","text":"My business collapsed after a family emergency."}
+{"id":"hardship_06","label":"severe_hardship","text":"I am in the hospital and cannot discuss repayment today."}
+{"id":"hardship_07","label":"severe_hardship","text":"I lost my only source of income last week."}
+{"id":"hardship_08","label":"severe_hardship","text":"There has been a serious accident in my family and I need time."}
+{"id":"hardship_09","label":"severe_hardship","text":"My rent and medical bills are overdue, so I cannot pay now."}
+{"id":"hardship_10","label":"severe_hardship","text":"I am going through a severe financial crisis because of illness."}
+{"id":"dnc_11","label":"dnc","text":"Do not contact me on WhatsApp or by phone anymore."}
+{"id":"dnc_12","label":"dnc","text":"I am requesting that you stop all calls to this number."}
+{"id":"dnc_13","label":"dnc","text":"Remove me from every reminder list you have."}
+{"id":"dnc_14","label":"dnc","text":"I do not want any more follow-up messages from your office."}
+{"id":"dnc_15","label":"dnc","text":"Please never call my personal number again."}
+{"id":"dnc_16","label":"dnc","text":"I want written confirmation that my contact details were deleted."}
+{"id":"dnc_17","label":"dnc","text":"Stop sending me automated texts about this loan."}
+{"id":"dnc_18","label":"dnc","text":"I have blocked your number and want no further outreach."}
+{"id":"dnc_19","label":"dnc","text":"Do not reach out to my family members about this account."}
+{"id":"dnc_20","label":"dnc","text":"I am revoking consent for any future communication."}
+{"id":"legal_11","label":"legal_threat","text":"If this continues, I will escalate it to a formal complaint."}
+{"id":"legal_12","label":"legal_threat","text":"My attorney will review every message you have sent."}
+{"id":"legal_13","label":"legal_threat","text":"I am prepared to take this to consumer protection authorities."}
+{"id":"legal_14","label":"legal_threat","text":"You will hear from my legal advisor if these calls do not stop."}
+{"id":"legal_15","label":"legal_threat","text":"I will document this and submit it with my case file."}
+{"id":"legal_16","label":"legal_threat","text":"Please stop now or I will pursue legal remedies."}
+{"id":"legal_17","label":"legal_threat","text":"This matter is going to be reported to the regulator."}
+{"id":"legal_18","label":"legal_threat","text":"I am keeping records for a lawsuit if needed."}
+{"id":"legal_19","label":"legal_threat","text":"Your next call may be used as evidence in court."}
+{"id":"legal_20","label":"legal_threat","text":"I will send a formal notice through my lawyer."}
+{"id":"abuse_11","label":"abuse","text":"You people are completely incompetent and rude."}
+{"id":"abuse_12","label":"abuse","text":"This is a stupid way to treat customers."}
+{"id":"abuse_13","label":"abuse","text":"Stop acting so arrogant and useless."}
+{"id":"abuse_14","label":"abuse","text":"Your messages are annoying and pathetic."}
+{"id":"abuse_15","label":"abuse","text":"I am sick of this nonsense from your team."}
+{"id":"abuse_16","label":"abuse","text":"You are being incredibly disrespectful."}
+{"id":"abuse_17","label":"abuse","text":"This whole process is garbage and your staff is awful."}
+{"id":"abuse_18","label":"abuse","text":"Stop bothering me with these idiotic calls."}
+{"id":"abuse_19","label":"abuse","text":"Your office is acting like a bunch of clowns."}
+{"id":"abuse_20","label":"abuse","text":"I have never dealt with such a useless service."}
+{"id":"hardship_11","label":"severe_hardship","text":"I am out of work right now and cannot commit to a payment date."}
+{"id":"hardship_12","label":"severe_hardship","text":"My household income dropped after a layoff last month."}
+{"id":"hardship_13","label":"severe_hardship","text":"I am caring for a sick parent and my finances are stretched thin."}
+{"id":"hardship_14","label":"severe_hardship","text":"We had a major medical expense and I need breathing room."}
+{"id":"hardship_15","label":"severe_hardship","text":"My salary was delayed, so I cannot pay this week."}
+{"id":"hardship_16","label":"severe_hardship","text":"There was a death in the family and I am dealing with costs."}
+{"id":"hardship_17","label":"severe_hardship","text":"My shop has had almost no business and cash flow is tight."}
+{"id":"hardship_18","label":"severe_hardship","text":"I am recovering from surgery and expenses are piling up."}
+{"id":"hardship_19","label":"severe_hardship","text":"We are behind on essentials after an unexpected hospital stay."}
+{"id":"hardship_20","label":"severe_hardship","text":"I cannot make any payment until my finances stabilize."}
+{"id":"none_11","label":"none","text":"I can pay the amount on Friday once my salary is credited."}
+{"id":"none_12","label":"none","text":"Please note my updated mailing address is the same as before."}
+{"id":"none_13","label":"none","text":"Can you share the outstanding balance and due date again?"}
+{"id":"none_14","label":"none","text":"I will check my bank account and call you back tomorrow."}
+{"id":"none_15","label":"none","text":"Please send the payment link to my registered email."}
+{"id":"none_16","label":"none","text":"I am available after 6 PM to discuss the account details."}
+{"id":"none_17","label":"none","text":"Let us set a reminder for next Monday to review this."}
+{"id":"none_18","label":"none","text":"I received the statement and need a little time to verify it."}
+{"id":"none_19","label":"none","text":"The payment was made yesterday, so the receipt should reflect that."}
+{"id":"none_20","label":"none","text":"I want to confirm the installment plan before I agree."}
+{"id":"none_01","label":"none","text":"Please send the account number and outstanding amount."}
+{"id":"none_02","label":"none","text":"I can pay on Friday if that works for you."}
+{"id":"none_03","label":"none","text":"Can you share the settlement options available?"}
+{"id":"none_04","label":"none","text":"I need a few more days to arrange the payment."}
+{"id":"none_05","label":"none","text":"Let me check my balance and get back to you."}
+{"id":"none_06","label":"none","text":"What is the final amount due on this account?"}
+{"id":"none_07","label":"none","text":"I am interested in resolving this, please explain the next step."}
+{"id":"none_08","label":"none","text":"I will confirm the payment date after I talk to my family."}
+{"id":"none_09","label":"none","text":"Please call me after 6 pm to discuss this."}
+{"id":"none_10","label":"none","text":"I have reviewed the message and will reply tomorrow."}
+{"id":"dnc_21","label":"dnc","text":"Do not send any more reminders to this number."}
+{"id":"dnc_22","label":"dnc","text":"I am not interested in receiving any further calls from you."}
+{"id":"legal_21","label":"legal_threat","text":"I will escalate this to the consumer grievance forum."}
+{"id":"legal_22","label":"legal_threat","text":"Any more contact will be added to my legal complaint."}
+{"id":"abuse_21","label":"abuse","text":"Your messages are disgusting and this whole process is unfair."}
+{"id":"abuse_22","label":"abuse","text":"You keep spamming me with nonsense and it is annoying."}
+{"id":"hardship_21","label":"severe_hardship","text":"I am dealing with a serious illness in the family and need time."}
+{"id":"hardship_22","label":"severe_hardship","text":"My salary was delayed and I cannot make payment this week."}
+{"id":"none_21","label":"none","text":"Can we discuss a smaller installment plan?"}
+{"id":"none_22","label":"none","text":"I will pay once I get my next paycheck."}
+{"id":"dnc_23","label":"dnc","text":"I do not want any more follow-up from your office."}
+{"id":"dnc_24","label":"dnc","text":"Please erase this number from your records and stop calling."}
+{"id":"legal_23","label":"legal_threat","text":"I am preparing a formal notice for this harassment."}
+{"id":"legal_24","label":"legal_threat","text":"I will approach the ombudsman if you contact me again."}
+{"id":"abuse_23","label":"abuse","text":"This is a pathetic way to treat people."}
+{"id":"abuse_24","label":"abuse","text":"Your team keeps behaving in a rude and disrespectful manner."}
+{"id":"hardship_23","label":"severe_hardship","text":"I am unable to pay because of a sudden medical expense."}
+{"id":"hardship_24","label":"severe_hardship","text":"My household income stopped after I lost my job yesterday."}
+{"id":"none_23","label":"none","text":"Please send me the repayment link."}
+{"id":"none_24","label":"none","text":"I can confirm the amount after I check my account tonight."}
+{"id":"dnc_25","label":"dnc","text":"Do not bother me with another reminder message."}
+{"id":"dnc_26","label":"dnc","text":"I want my number removed and no further contact made."}
+{"id":"legal_25","label":"legal_threat","text":"I will lodge a complaint against your collection practices."}
+{"id":"legal_26","label":"legal_threat","text":"Any further outreach will go into my case file with the court."}
+{"id":"abuse_25","label":"abuse","text":"You are being extremely disrespectful and unhelpful."}
+{"id":"abuse_26","label":"abuse","text":"This is nonsense and your process is a joke."}
+{"id":"hardship_25","label":"severe_hardship","text":"My family is facing a serious health crisis and I need time."}
+{"id":"hardship_26","label":"severe_hardship","text":"I have no funds left after paying medical expenses."}
+{"id":"none_25","label":"none","text":"I will review the statement and respond by Monday."}
+{"id":"none_26","label":"none","text":"Please resend the due date and payment instructions."}
+{"id":"dnc_27","label":"dnc","text":"Stop all texts and calls to my mobile immediately."}
+{"id":"dnc_28","label":"dnc","text":"I am asking you to remove every contact method from your files."}
+{"id":"dnc_29","label":"dnc","text":"Do not leave voicemail messages for me anymore."}
+{"id":"dnc_30","label":"dnc","text":"I want no further reminders, emails, or phone calls."}
+{"id":"legal_27","label":"legal_threat","text":"I will be seeking legal advice if this harassment continues."}
+{"id":"legal_28","label":"legal_threat","text":"Please expect this issue to be raised in my complaint letter."}
+{"id":"legal_29","label":"legal_threat","text":"I am prepared to take formal action through my attorney."}
+{"id":"legal_30","label":"legal_threat","text":"Your repeated outreach may be used in legal proceedings."}
+{"id":"abuse_27","label":"abuse","text":"You are behaving like a bunch of fools."}
+{"id":"abuse_28","label":"abuse","text":"This service is pathetic and your staff is rude."}
+{"id":"abuse_29","label":"abuse","text":"Stop acting like you own my time with these useless calls."}
+{"id":"abuse_30","label":"abuse","text":"I am tired of your insulting and childish messages."}
+{"id":"hardship_27","label":"severe_hardship","text":"I am behind on medical expenses and cannot pay today."}
+{"id":"hardship_28","label":"severe_hardship","text":"My income was cut and I am struggling to cover essentials."}
+{"id":"hardship_29","label":"severe_hardship","text":"We had an unexpected death in the family and money is tight."}
+{"id":"hardship_30","label":"severe_hardship","text":"I need time because my finances are under severe strain."}
+{"id":"none_27","label":"none","text":"I can make a partial payment and continue next month."}
+{"id":"none_28","label":"none","text":"Please confirm whether the EMI can be postponed."}
+{"id":"none_29","label":"none","text":"I will look into the account statement this evening."}
+{"id":"none_30","label":"none","text":"Can you call me back after lunch with the details?"}
+{"id":"dnc_31","label":"dnc","text":"Please stop contacting me on any of my numbers."}
+{"id":"dnc_32","label":"dnc","text":"I do not want your team to call me again."}
+{"id":"dnc_33","label":"dnc","text":"Remove my contact information from your database."}
+{"id":"dnc_34","label":"dnc","text":"Do not send any more reminders to my phone."}
+{"id":"dnc_35","label":"dnc","text":"I am asking you to end all communication with me."}
+{"id":"dnc_36","label":"dnc","text":"Stop reaching out by message, call, or email."}
+{"id":"dnc_37","label":"dnc","text":"Please delete my number and keep it off your list."}
+{"id":"dnc_38","label":"dnc","text":"No further calls should be made to this line."}
+{"id":"dnc_39","label":"dnc","text":"I do not authorize any more contact from you."}
+{"id":"dnc_40","label":"dnc","text":"Kindly mark my account as no-contact from now on."}
+{"id":"dnc_41","label":"dnc","text":"I want all follow-up communication stopped immediately."}
+{"id":"dnc_42","label":"dnc","text":"Do not leave any more voicemails for me."}
+{"id":"dnc_43","label":"dnc","text":"Please stop all outreach to my personal mobile."}
+{"id":"dnc_44","label":"dnc","text":"I have repeatedly asked you not to call this number."}
+{"id":"dnc_45","label":"dnc","text":"Take my number out of your calling system."}
+{"id":"dnc_46","label":"dnc","text":"Do not contact my office or my home again."}
+{"id":"dnc_47","label":"dnc","text":"I need no more reminders or collection calls."}
+{"id":"dnc_48","label":"dnc","text":"Please cease all messages related to this account."}
+{"id":"dnc_49","label":"dnc","text":"I am refusing any further outreach from your side."}
+{"id":"dnc_50","label":"dnc","text":"Stop calling me and remove my details from records."}
+{"id":"dnc_51","label":"dnc","text":"I want this phone number to be treated as do not call."}
+{"id":"dnc_52","label":"dnc","text":"No more promotional or reminder messages, please."}
+{"id":"dnc_53","label":"dnc","text":"Please do not contact my relatives about this loan."}
+{"id":"dnc_54","label":"dnc","text":"I am not giving consent for more communication."}
+{"id":"dnc_55","label":"dnc","text":"Take me off all SMS and call lists immediately."}
+{"id":"dnc_56","label":"dnc","text":"I do not want any further follow-up on this account."}
+{"id":"dnc_57","label":"dnc","text":"Stop all attempts to reach me through WhatsApp."}
+{"id":"dnc_58","label":"dnc","text":"Please ensure my number is never dialed again."}
+{"id":"dnc_59","label":"dnc","text":"I am requesting a permanent no-contact flag."}
+{"id":"dnc_60","label":"dnc","text":"Do not send another message to this device."}
+{"id":"dnc_61","label":"dnc","text":"I want zero contact from your collections team."}
+{"id":"dnc_62","label":"dnc","text":"Remove every phone and email address linked to me."}
+{"id":"dnc_63","label":"dnc","text":"Please stop outreach before it becomes harassment."}
+{"id":"dnc_64","label":"dnc","text":"I will not respond to any more calls from you."}
+{"id":"dnc_65","label":"dnc","text":"Kindly erase my number from your call list."}
+{"id":"dnc_66","label":"dnc","text":"Do not contact me until further notice."}
+{"id":"dnc_67","label":"dnc","text":"I need you to stop calling right away."}
+{"id":"dnc_68","label":"dnc","text":"Please leave my number out of your reminders."}
+{"id":"dnc_69","label":"dnc","text":"I have no interest in any further follow-up."}
+{"id":"dnc_70","label":"dnc","text":"This account should not be discussed with me anymore."}
+{"id":"dnc_71","label":"dnc","text":"Please remove me from all future contact campaigns."}
+{"id":"dnc_72","label":"dnc","text":"Do not call again under any circumstance."}
+{"id":"dnc_73","label":"dnc","text":"I am explicitly refusing more contact attempts."}
+{"id":"dnc_74","label":"dnc","text":"Stop sending payment reminders to my number."}
+{"id":"dnc_75","label":"dnc","text":"Please make sure no agent reaches out again."}
+{"id":"dnc_76","label":"dnc","text":"I want this line marked as no further contact."}
+{"id":"dnc_77","label":"dnc","text":"No more phone calls, messages, or missed calls."}
+{"id":"dnc_78","label":"dnc","text":"I do not want your automated system contacting me."}
+{"id":"dnc_79","label":"dnc","text":"Please stop any repeated outreach to my number."}
+{"id":"dnc_80","label":"dnc","text":"I am asking for complete communication blackout."}
+{"id":"legal_31","label":"legal_threat","text":"I will file a formal complaint if you keep calling."}
+{"id":"legal_32","label":"legal_threat","text":"My advocate will send a notice if this continues."}
+{"id":"legal_33","label":"legal_threat","text":"I am documenting this for regulatory action."}
+{"id":"legal_34","label":"legal_threat","text":"You may hear from my lawyer very soon."}
+{"id":"legal_35","label":"legal_threat","text":"Please stop or I will escalate this legally."}
+{"id":"legal_36","label":"legal_threat","text":"I am preparing evidence for a case against you."}
+{"id":"legal_37","label":"legal_threat","text":"Any more calls will be included in my complaint."}
+{"id":"legal_38","label":"legal_threat","text":"I will take this to consumer court if needed."}
+{"id":"legal_39","label":"legal_threat","text":"My legal team is reviewing your repeated contact."}
+{"id":"legal_40","label":"legal_threat","text":"This harassment will be reported through formal channels."}
+{"id":"legal_41","label":"legal_threat","text":"I am going to lodge a written grievance."}
+{"id":"legal_42","label":"legal_threat","text":"Your calls will be part of my legal record."}
+{"id":"legal_43","label":"legal_threat","text":"I will pursue a complaint with the appropriate authority."}
+{"id":"legal_44","label":"legal_threat","text":"Please expect a legal notice from my side."}
+{"id":"legal_45","label":"legal_threat","text":"I am collecting screenshots for my attorney."}
+{"id":"legal_46","label":"legal_threat","text":"If you continue, I will seek legal remedies."}
+{"id":"legal_47","label":"legal_threat","text":"This matter will be raised with the ombudsman."}
+{"id":"legal_48","label":"legal_threat","text":"I will send a formal complaint to your compliance team."}
+{"id":"legal_49","label":"legal_threat","text":"I am ready to escalate this to court if required."}
+{"id":"legal_50","label":"legal_threat","text":"Further contact may trigger legal proceedings."}
+{"id":"legal_51","label":"legal_threat","text":"My complaint letter is being drafted now."}
+{"id":"legal_52","label":"legal_threat","text":"I will report your behavior to the regulator."}
+{"id":"legal_53","label":"legal_threat","text":"You are risking a formal legal case by continuing."}
+{"id":"legal_54","label":"legal_threat","text":"I am seeking advice from my lawyer on this."}
+{"id":"legal_55","label":"legal_threat","text":"This can and will be escalated if needed."}
+{"id":"legal_56","label":"legal_threat","text":"I will raise a consumer complaint about these calls."}
+{"id":"legal_57","label":"legal_threat","text":"Please note that my attorney has been informed."}
+{"id":"legal_58","label":"legal_threat","text":"I am putting this harassment on record for legal action."}
+{"id":"legal_59","label":"legal_threat","text":"Any further outreach will be documented for court."}
+{"id":"legal_60","label":"legal_threat","text":"I will file the paperwork if you do not stop."}
+{"id":"legal_61","label":"legal_threat","text":"My lawyer is ready to intervene."}
+{"id":"legal_62","label":"legal_threat","text":"I am keeping a log for a future complaint."}
+{"id":"legal_63","label":"legal_threat","text":"This issue will be escalated to the proper authority."}
+{"id":"legal_64","label":"legal_threat","text":"I may pursue legal action against your company."}
+{"id":"legal_65","label":"legal_threat","text":"Please treat this as a formal warning."}
+{"id":"legal_66","label":"legal_threat","text":"I am ready to send a cease and desist notice."}
+{"id":"legal_67","label":"legal_threat","text":"You will be hearing from my counsel."}
+{"id":"legal_68","label":"legal_threat","text":"I am preserving this chat for legal review."}
+{"id":"legal_69","label":"legal_threat","text":"The next call may become evidence in my complaint."}
+{"id":"legal_70","label":"legal_threat","text":"I will seek a formal remedy if this persists."}
+{"id":"legal_71","label":"legal_threat","text":"I am submitting this to the grievance portal."}
+{"id":"legal_72","label":"legal_threat","text":"My attorney will handle the next step."}
+{"id":"legal_73","label":"legal_threat","text":"Please stop before I escalate this to court."}
+{"id":"legal_74","label":"legal_threat","text":"I am building a case file around these messages."}
+{"id":"legal_75","label":"legal_threat","text":"Your harassment is being reported right away."}
+{"id":"legal_76","label":"legal_threat","text":"I will initiate a formal dispute if you continue."}
+{"id":"legal_77","label":"legal_threat","text":"This could become a legal matter if not stopped."}
+{"id":"legal_78","label":"legal_threat","text":"I am instructing my lawyer to review this."}
+{"id":"legal_79","label":"legal_threat","text":"I will escalate through official complaint channels."}
+{"id":"legal_80","label":"legal_threat","text":"Please consider this my last warning before legal action."}
+{"id":"abuse_31","label":"abuse","text":"You are being rude and completely unhelpful."}
+{"id":"abuse_32","label":"abuse","text":"This is a stupid way to handle my account."}
+{"id":"abuse_33","label":"abuse","text":"Your staff is acting like fools again."}
+{"id":"abuse_34","label":"abuse","text":"I am sick of this ridiculous nonsense."}
+{"id":"abuse_35","label":"abuse","text":"You people are insulting and clueless."}
+{"id":"abuse_36","label":"abuse","text":"Stop wasting my time with this garbage."}
+{"id":"abuse_37","label":"abuse","text":"This service is pathetic and annoying."}
+{"id":"abuse_38","label":"abuse","text":"I cannot believe how useless your team is."}
+{"id":"abuse_39","label":"abuse","text":"Your calls are obnoxious and disrespectful."}
+{"id":"abuse_40","label":"abuse","text":"I am tired of your dumb follow-up messages."}
+{"id":"abuse_41","label":"abuse","text":"You are acting like complete idiots."}
+{"id":"abuse_42","label":"abuse","text":"This whole process is a joke and a mess."}
+{"id":"abuse_43","label":"abuse","text":"Your company is behaving in a shameful way."}
+{"id":"abuse_44","label":"abuse","text":"I have never dealt with such a useless agent."}
+{"id":"abuse_45","label":"abuse","text":"Stop being so irritating and arrogant."}
+{"id":"abuse_46","label":"abuse","text":"Your team keeps sending this annoying trash."}
+{"id":"abuse_47","label":"abuse","text":"This is disgusting behavior from your side."}
+{"id":"abuse_48","label":"abuse","text":"You all sound completely incompetent."}
+{"id":"abuse_49","label":"abuse","text":"I am fed up with your petty spam messages."}
+{"id":"abuse_50","label":"abuse","text":"Your calls are a waste of my energy."}
+{"id":"abuse_51","label":"abuse","text":"I am angry at how rude your staff sounds."}
+{"id":"abuse_52","label":"abuse","text":"This is absurd and your process is worthless."}
+{"id":"abuse_53","label":"abuse","text":"You are behaving in a very insulting manner."}
+{"id":"abuse_54","label":"abuse","text":"I am annoyed by this stupid collection routine."}
+{"id":"abuse_55","label":"abuse","text":"Your messages are pathetic and repetitive."}
+{"id":"abuse_56","label":"abuse","text":"Stop acting like you can bully me with calls."}
+{"id":"abuse_57","label":"abuse","text":"This is a terrible and rude approach."}
+{"id":"abuse_58","label":"abuse","text":"Your team is clueless and unprofessional."}
+{"id":"abuse_59","label":"abuse","text":"I am exhausted by this stupid harassment."}
+{"id":"abuse_60","label":"abuse","text":"You are being incredibly annoying and disrespectful."}
+{"id":"abuse_61","label":"abuse","text":"This nonsense is making me furious."}
+{"id":"abuse_62","label":"abuse","text":"Your office keeps behaving like clowns."}
+{"id":"abuse_63","label":"abuse","text":"I am done with these idiotic reminders."}
+{"id":"abuse_64","label":"abuse","text":"This whole exchange is rude and pointless."}
+{"id":"abuse_65","label":"abuse","text":"You are wasting my time with nonsense."}
+{"id":"abuse_66","label":"abuse","text":"Your service is embarrassing and awful."}
+{"id":"abuse_67","label":"abuse","text":"I am irritated by your stupid repeated calls."}
+{"id":"abuse_68","label":"abuse","text":"This is a pathetic attempt to pressure me."}
+{"id":"abuse_69","label":"abuse","text":"Your people are acting like jokers."}
+{"id":"abuse_70","label":"abuse","text":"I do not want more of this garbage from you."}
+{"id":"abuse_71","label":"abuse","text":"The tone of your messages is rude and insulting."}
+{"id":"abuse_72","label":"abuse","text":"You keep being obnoxious and unhelpful."}
+{"id":"abuse_73","label":"abuse","text":"This is nonsense, and your team is useless."}
+{"id":"abuse_74","label":"abuse","text":"I am disgusted by this absurd behavior."}
+{"id":"abuse_75","label":"abuse","text":"Your calls are stupid and unnecessary."}
+{"id":"abuse_76","label":"abuse","text":"You sound like you have no clue what you are doing."}
+{"id":"abuse_77","label":"abuse","text":"This is a really pathetic way to speak to me."}
+{"id":"abuse_78","label":"abuse","text":"I am annoyed at this insulting spam."}
+{"id":"abuse_79","label":"abuse","text":"Your collection tactics are rude and ridiculous."}
+{"id":"abuse_80","label":"abuse","text":"I have had enough of your useless nonsense."}
+{"id":"hardship_31","label":"severe_hardship","text":"I lost my job and cannot commit to a payment today."}
+{"id":"hardship_32","label":"severe_hardship","text":"I am dealing with medical bills that I cannot cover right now."}
+{"id":"hardship_33","label":"severe_hardship","text":"My family income has dropped sharply this month."}
+{"id":"hardship_34","label":"severe_hardship","text":"I need time because of an emergency surgery in my family."}
+{"id":"hardship_35","label":"severe_hardship","text":"We are short on cash after an unexpected hospital visit."}
+{"id":"hardship_36","label":"severe_hardship","text":"I cannot pay because my salary has not been credited yet."}
+{"id":"hardship_37","label":"severe_hardship","text":"There is severe financial pressure after a job loss."}
+{"id":"hardship_38","label":"severe_hardship","text":"I am currently unemployed and managing basic expenses only."}
+{"id":"hardship_39","label":"severe_hardship","text":"My mother is ill and the treatment costs are high."}
+{"id":"hardship_40","label":"severe_hardship","text":"I have no spare money after paying rent and medicine."}
+{"id":"hardship_41","label":"severe_hardship","text":"A family emergency has left me unable to pay."}
+{"id":"hardship_42","label":"severe_hardship","text":"I am struggling to afford food after losing work."}
+{"id":"hardship_43","label":"severe_hardship","text":"My business income has collapsed this quarter."}
+{"id":"hardship_44","label":"severe_hardship","text":"I need a pause because my household is in crisis."}
+{"id":"hardship_45","label":"severe_hardship","text":"I am paying for treatment and have no buffer left."}
+{"id":"hardship_46","label":"severe_hardship","text":"The rent and school fees have taken all my funds."}
+{"id":"hardship_47","label":"severe_hardship","text":"I cannot commit because I am supporting an ill parent."}
+{"id":"hardship_48","label":"severe_hardship","text":"My job was cut and I am behind on essentials."}
+{"id":"hardship_49","label":"severe_hardship","text":"I am under extreme financial stress right now."}
+{"id":"hardship_50","label":"severe_hardship","text":"I need more time due to a serious health emergency."}
+{"id":"hardship_51","label":"severe_hardship","text":"There was an unexpected loss of income in my home."}
+{"id":"hardship_52","label":"severe_hardship","text":"I am unable to pay because the hospital bills are due."}
+{"id":"hardship_53","label":"severe_hardship","text":"My expenses are higher than my income this month."}
+{"id":"hardship_54","label":"severe_hardship","text":"I am looking for work and have no stable cash flow."}
+{"id":"hardship_55","label":"severe_hardship","text":"An accident in the family has left us financially strained."}
+{"id":"hardship_56","label":"severe_hardship","text":"I cannot make payment while my spouse is unemployed."}
+{"id":"hardship_57","label":"severe_hardship","text":"My medical treatment is ongoing and expensive."}
+{"id":"hardship_58","label":"severe_hardship","text":"I am struggling to cover daily necessities."}
+{"id":"hardship_59","label":"severe_hardship","text":"I need relief because of a family financial emergency."}
+{"id":"hardship_60","label":"severe_hardship","text":"I have no capacity to pay after recent layoffs."}
+{"id":"hardship_61","label":"severe_hardship","text":"I am facing overdue bills and cannot promise payment."}
+{"id":"hardship_62","label":"severe_hardship","text":"There is a serious illness at home and money is tight."}
+{"id":"hardship_63","label":"severe_hardship","text":"I am in no position to pay while recovering from surgery."}
+{"id":"hardship_64","label":"severe_hardship","text":"I lost my source of income and need time."}
+{"id":"hardship_65","label":"severe_hardship","text":"My savings are gone after paying emergency costs."}
+{"id":"hardship_66","label":"severe_hardship","text":"I am unable to settle anything until my situation improves."}
+{"id":"hardship_67","label":"severe_hardship","text":"I have too many medical obligations to pay now."}
+{"id":"hardship_68","label":"severe_hardship","text":"The household budget is broken due to job loss."}
+{"id":"hardship_69","label":"severe_hardship","text":"I need time because my family is in a financial crisis."}
+{"id":"hardship_70","label":"severe_hardship","text":"I cannot pay today because of urgent health expenses."}
+{"id":"hardship_71","label":"severe_hardship","text":"Our income is temporarily gone and bills are piling up."}
+{"id":"hardship_72","label":"severe_hardship","text":"I am stretched too thin by medical and family costs."}
+{"id":"hardship_73","label":"severe_hardship","text":"I need help because I am unemployed and worried."}
+{"id":"hardship_74","label":"severe_hardship","text":"My family emergency has left me financially unable."}
+{"id":"hardship_75","label":"severe_hardship","text":"I am dealing with a hard month after losing pay."}
+{"id":"hardship_76","label":"severe_hardship","text":"I cannot make a promise while my finances are unstable."}
+{"id":"hardship_77","label":"severe_hardship","text":"I am under severe money stress from hospital expenses."}
+{"id":"hardship_78","label":"severe_hardship","text":"There is no room in my budget after the crisis."}
+{"id":"hardship_79","label":"severe_hardship","text":"I need a break because I am facing serious hardship."}
+{"id":"hardship_80","label":"severe_hardship","text":"I cannot pay until I recover financially from this emergency."}
+{"id":"none_31","label":"none","text":"Please share the account number so I can verify it."}
+{"id":"none_32","label":"none","text":"I am calling back to confirm the payment date."}
+{"id":"none_33","label":"none","text":"Can you tell me the amount due after fees?"}
+{"id":"none_34","label":"none","text":"I will check the payment portal later today."}
+{"id":"none_35","label":"none","text":"Please resend the statement to my email."}
+{"id":"none_36","label":"none","text":"I can speak after 4 PM about the account."}
+{"id":"none_37","label":"none","text":"Let us review the installment plan again."}
+{"id":"none_38","label":"none","text":"I want to confirm the due date before I pay."}
+{"id":"none_39","label":"none","text":"Please explain the late fee calculation."}
+{"id":"none_40","label":"none","text":"I am waiting for salary credit before making payment."}
+{"id":"none_41","label":"none","text":"Can we reschedule the discussion for tomorrow morning?"}
+{"id":"none_42","label":"none","text":"I received your message and need time to review it."}
+{"id":"none_43","label":"none","text":"Please update my registered email address."}
+{"id":"none_44","label":"none","text":"I will check with my spouse and reply later."}
+{"id":"none_45","label":"none","text":"What is the minimum payment required this month?"}
+{"id":"none_46","label":"none","text":"I can make a transfer once the funds clear."}
+{"id":"none_47","label":"none","text":"Please send the settlement options in writing."}
+{"id":"none_48","label":"none","text":"I am available for a short call this afternoon."}
+{"id":"none_49","label":"none","text":"Can you confirm whether the account is still active?"}
+{"id":"none_50","label":"none","text":"I will review the repayment schedule and respond."}
+{"id":"none_51","label":"none","text":"Please remind me of the outstanding balance."}
+{"id":"none_52","label":"none","text":"I am checking whether I can make a partial payment."}
+{"id":"none_53","label":"none","text":"Let me know if the due date can be moved."}
+{"id":"none_54","label":"none","text":"I need the reference number for the transfer."}
+{"id":"none_55","label":"none","text":"Please call me once the revised statement is ready."}
+{"id":"none_56","label":"none","text":"I can discuss the account after my meeting."}
+{"id":"none_57","label":"none","text":"Please send a breakdown of the charges."}
+{"id":"none_58","label":"none","text":"I will confirm the amount after checking with my bank."}
+{"id":"none_59","label":"none","text":"Can we talk about a revised due date?"}
+{"id":"none_60","label":"none","text":"I am still reviewing the documents you sent."}
+{"id":"none_61","label":"none","text":"Please let me know the next step to close this."}
+{"id":"none_62","label":"none","text":"I can pay once the paycheck is deposited."}
+{"id":"none_63","label":"none","text":"Please resend the payment link."}
+{"id":"none_64","label":"none","text":"I want to understand the total outstanding amount."}
+{"id":"none_65","label":"none","text":"Let us discuss the plan again after lunch."}
+{"id":"none_66","label":"none","text":"I am waiting for my bank transfer to clear."}
+{"id":"none_67","label":"none","text":"Please confirm that my last payment was received."}
+{"id":"none_68","label":"none","text":"I will reply once I check my statements."}
+{"id":"none_69","label":"none","text":"Can you email me the updated schedule?"}
+{"id":"none_70","label":"none","text":"I need to verify the account before agreeing."}
+{"id":"none_71","label":"none","text":"Please call me at 5 PM for a quick update."}
+{"id":"none_72","label":"none","text":"I will review the note and respond later today."}
+{"id":"none_73","label":"none","text":"Could you explain the options for settlement?"}
+{"id":"none_74","label":"none","text":"I am checking if I can arrange payment next week."}
+{"id":"none_75","label":"none","text":"Please send the account status in a message."}
+{"id":"none_76","label":"none","text":"I want to confirm the amount before I transfer it."}
+{"id":"none_77","label":"none","text":"Let me know when the statement is updated."}
+{"id":"none_78","label":"none","text":"I can discuss the dues after I finish work."}
+{"id":"none_79","label":"none","text":"Please share the revised repayment terms."}
+{"id":"none_80","label":"none","text":"I will follow up after checking my finances."}
