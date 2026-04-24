@@ -28,6 +28,12 @@ Open:
 
 `http://127.0.0.1:8000`
 
+## Test
+
+```bash
+.venv/bin/python -m pytest
+```
+
 ## API endpoints
 
 - `GET /api/health`
