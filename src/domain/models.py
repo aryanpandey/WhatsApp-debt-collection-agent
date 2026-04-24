@@ -91,6 +91,8 @@ class ResponsePlan:
     language: str
     style_guardrails: list[str]
     message_text: str
+    regenerated_for_compliance: bool = False
+    compliance_mismatch_type: str | None = None
 
 
 @dataclass(slots=True)
