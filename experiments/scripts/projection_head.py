@@ -7,6 +7,7 @@ import json
 import math
 import random
 import re
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any, Callable
@@ -50,6 +51,19 @@ class ProjectionAssessment:
     def best_compliance_score(self) -> float:
         """Return the strongest compliance score, excluding none."""
         return max(score for label, score in self.scores.items() if label != "none")
+
+
+@dataclass(frozen=True, slots=True)
+class RepresentationMetrics:
+    """Summary metrics for the learned representation space."""
+
+    centroid_accuracy: float
+    intra_similarity: float
+    best_other_similarity: float
+    separation_gap: float
+    nearest_neighbor_accuracy: float
+    triplet_violation_rate: float
+    mean_triplet_margin: float
 
 
 @dataclass(slots=True)
@@ -115,6 +129,7 @@ class ProjectionHead:
         *,
         config: ProjectionHeadConfig | None = None,
         log_fn: Callable[[str], None] | None = None,
+        epoch_callback: Callable[[int, ProjectionHeadArtifact], None] | None = None,
     ) -> ProjectionHead:
         """Fit a projection head from labeled examples using contrastive updates."""
         if not examples:
@@ -213,6 +228,17 @@ class ProjectionHead:
                 prototypes,
                 config,
             )
+            if epoch_callback is not None:
+                epoch_callback(
+                    epoch_index,
+                    ProjectionHeadArtifact(
+                        config=config,
+                        labels=list(labels),
+                        weights=[list(row) for row in weights],
+                        bias=list(bias),
+                        prototypes={label: list(vector) for label, vector in prototypes.items()},
+                    ),
+                )
             if log_fn is not None:
                 log_fn(f"epoch {epoch_index}/{config.epochs}: finished")
 
@@ -317,6 +343,13 @@ def _project_raw(weights: list[list[float]], bias: list[float], features: dict[i
         for dimension, row in enumerate(weights):
             output[dimension] += row[feature_index] * feature_value
     return output
+
+
+def _project_and_normalize(artifact: ProjectionHeadArtifact, text: str) -> list[float]:
+    """Project text into the learned representation space and normalize it."""
+    features = _feature_vector(text, artifact.config.input_dim)
+    raw_vector = _project_raw(artifact.weights, artifact.bias, features)
+    return _normalize_dense(raw_vector)
 
 
 def _normalize_dense(vector: list[float]) -> list[float]:
@@ -424,24 +457,153 @@ def _dot(left: list[float], right: list[float]) -> float:
     return sum(left_value * right_value for left_value, right_value in zip(left, right))
 
 
+def compute_representation_metrics(
+    query_examples: list[tuple[str, str]],
+    *,
+    artifact: ProjectionHeadArtifact,
+    reference_examples: list[tuple[str, str]] | None = None,
+    num_threads: int = 1,
+) -> RepresentationMetrics:
+    """Measure how well the learned space separates labels."""
+    if not query_examples:
+        return RepresentationMetrics(0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+
+    reference_examples = reference_examples or query_examples
+    labels = list(artifact.labels)
+    reference_embeddings = _project_labeled_examples(
+        artifact,
+        reference_examples,
+        num_threads=num_threads,
+    )
+    reference_prototypes = _compute_prototypes_from_embeddings(labels, reference_embeddings)
+    query_embeddings = _project_labeled_examples(
+        artifact,
+        query_examples,
+        num_threads=num_threads,
+    )
+
+    centroid_hits = 0
+    intra_values: list[float] = []
+    other_values: list[float] = []
+    nn_hits = 0
+    triplet_violations = 0
+    triplet_margins: list[float] = []
+
+    for index, (label, embedding) in enumerate(query_embeddings):
+        own_similarity = _dot(embedding, reference_prototypes[label]) if label in reference_prototypes else 0.0
+        intra_values.append(own_similarity)
+        other_similarities = [
+            _dot(embedding, reference_prototypes[target_label])
+            for target_label in labels
+            if target_label != label and target_label in reference_prototypes
+        ]
+        best_other_similarity = max(other_similarities) if other_similarities else 0.0
+        other_values.append(best_other_similarity)
+
+        predicted_label = max(
+            labels,
+            key=lambda target_label: _dot(embedding, reference_prototypes[target_label]),
+        )
+        if predicted_label == label:
+            centroid_hits += 1
+
+        best_neighbor_label = None
+        best_neighbor_similarity = -math.inf
+        best_same_label_similarity = -math.inf
+        best_other_label_similarity = -math.inf
+        for other_index, (other_label, other_embedding) in enumerate(query_embeddings):
+            if other_index == index:
+                continue
+            similarity = _dot(embedding, other_embedding)
+            if similarity > best_neighbor_similarity:
+                best_neighbor_similarity = similarity
+                best_neighbor_label = other_label
+            if other_label == label and similarity > best_same_label_similarity:
+                best_same_label_similarity = similarity
+            elif other_label != label and similarity > best_other_label_similarity:
+                best_other_label_similarity = similarity
+
+        if best_neighbor_label == label:
+            nn_hits += 1
+
+        if best_same_label_similarity > -math.inf and best_other_label_similarity > -math.inf:
+            margin = best_same_label_similarity - best_other_label_similarity
+            triplet_margins.append(margin)
+            if margin <= 0.0:
+                triplet_violations += 1
+
+    count = len(query_embeddings)
+    mean_intra = sum(intra_values) / count if count else 0.0
+    mean_best_other = sum(other_values) / count if count else 0.0
+    valid_triplets = len(triplet_margins)
+    mean_triplet_margin = sum(triplet_margins) / valid_triplets if valid_triplets else 0.0
+    triplet_violation_rate = triplet_violations / valid_triplets if valid_triplets else 0.0
+
+    return RepresentationMetrics(
+        centroid_accuracy=centroid_hits / count if count else 0.0,
+        intra_similarity=mean_intra,
+        best_other_similarity=mean_best_other,
+        separation_gap=mean_intra - mean_best_other,
+        nearest_neighbor_accuracy=nn_hits / count if count else 0.0,
+        triplet_violation_rate=triplet_violation_rate,
+        mean_triplet_margin=mean_triplet_margin,
+    )
+
+
+def _project_labeled_examples(
+    artifact: ProjectionHeadArtifact,
+    examples: list[tuple[str, str]],
+    *,
+    num_threads: int,
+) -> list[tuple[str, list[float]]]:
+    """Project labeled examples sequentially or with a bounded worker pool."""
+    if num_threads <= 1:
+        return [(label, _project_and_normalize(artifact, text)) for label, text in examples]
+
+    with ThreadPoolExecutor(max_workers=num_threads) as executor:
+        embeddings = list(executor.map(_project_example_with_artifact(artifact), examples))
+    return [(label, embedding) for (label, _), embedding in zip(examples, embeddings, strict=True)]
+
+
 def _compute_prototypes(
     labels: list[str],
     features: list[tuple[str, dict[int, float]]],
     normalized_embeddings: list[list[float]],
 ) -> dict[str, list[float]]:
     """Compute a normalized class prototype for every label."""
-    totals = {label: [0.0 for _ in normalized_embeddings[0]] for label in labels}
+    labeled_embeddings = [(label, embedding) for (label, _), embedding in zip(features, normalized_embeddings, strict=True)]
+    return _compute_prototypes_from_embeddings(labels, labeled_embeddings)
+
+
+def _compute_prototypes_from_embeddings(
+    labels: list[str],
+    labeled_embeddings: list[tuple[str, list[float]]],
+) -> dict[str, list[float]]:
+    """Compute normalized class prototypes from labeled embeddings."""
+    if not labeled_embeddings:
+        return {label: [] for label in labels}
+
+    dimension = len(labeled_embeddings[0][1])
+    totals = {label: [0.0 for _ in range(dimension)] for label in labels}
     counts = {label: 0 for label in labels}
-    for (label, _), embedding in zip(features, normalized_embeddings):
+    for label, embedding in labeled_embeddings:
         counts[label] += 1
-        for dimension, value in enumerate(embedding):
-            totals[label][dimension] += value
+        for dimension_index, value in enumerate(embedding):
+            totals[label][dimension_index] += value
 
     prototypes: dict[str, list[float]] = {}
     for label in labels:
         if counts[label] == 0:
-            prototypes[label] = [0.0 for _ in normalized_embeddings[0]]
+            prototypes[label] = [0.0 for _ in range(dimension)]
             continue
         averaged = [value / counts[label] for value in totals[label]]
         prototypes[label] = _normalize_dense(averaged)
     return prototypes
+
+
+def _project_example_with_artifact(artifact: ProjectionHeadArtifact):
+    """Bind an artifact for threaded embedding projection."""
+    def _project(example: tuple[str, str]) -> list[float]:
+        return _project_and_normalize(artifact, example[1])
+
+    return _project

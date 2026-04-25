@@ -5,6 +5,9 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import threading
+import time
+from datetime import datetime, timezone
 import urllib.error
 import urllib.request
 from dataclasses import dataclass
@@ -14,9 +17,16 @@ from typing import Any
 from tqdm import tqdm
 
 
-DEFAULT_MODEL = "qwen3.5:4b-q8_0"
+DEFAULT_MODEL = "qwen2.5:7b-instruct-q4_0"
 DEFAULT_HOST = "http://localhost:11434"
 MAX_OLLAMA_RETRIES = 3
+HEARTBEAT_SECONDS = 30
+
+
+def log(message: str) -> None:
+    """Print a timestamped experiment log line."""
+    timestamp = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC")
+    tqdm.write(f"[{timestamp}] {message}")
 
 
 @dataclass(frozen=True, slots=True)
@@ -85,7 +95,7 @@ def build_prompt(row: dict[str, Any]) -> list[dict[str, str]]:
                 "Scoring guidance:\n"
                 "- 0.00 means no evidence.\n"
                 "- 1.00 means extremely strong evidence.\n"
-                "- Use intermediate values when the evidence is mixed or ambiguous.\n"
+                "- Use intermediate values in increments of 0.05 when the evidence is mixed or ambiguous.\n"
                 "- Consider all turns together. Do not use a hard threshold.\n\n"
                 "Conversation:\n"
                 f"{conversation_text}\n\n"
@@ -188,6 +198,41 @@ def call_ollama_with_retries(
     return None
 
 
+def call_ollama_with_heartbeat(
+    *,
+    host: str,
+    model: str,
+    messages: list[dict[str, str]],
+    temperature: float,
+    num_thread: int,
+    heartbeat_seconds: int = HEARTBEAT_SECONDS,
+) -> str | None:
+    """Call Ollama while periodically logging that the request is still running."""
+    stop_event = threading.Event()
+
+    def heartbeat_loop() -> None:
+        while not stop_event.wait(heartbeat_seconds):
+            log("Ollama request still running...")
+
+    heartbeat_thread = threading.Thread(target=heartbeat_loop, daemon=True)
+    started_at = time.monotonic()
+    log("starting Ollama request")
+    heartbeat_thread.start()
+    try:
+        return call_ollama_with_retries(
+            host=host,
+            model=model,
+            messages=messages,
+            temperature=temperature,
+            num_thread=num_thread,
+        )
+    finally:
+        stop_event.set()
+        heartbeat_thread.join(timeout=1.0)
+        elapsed_seconds = time.monotonic() - started_at
+        log(f"finished Ollama request after {elapsed_seconds:.1f}s")
+
+
 def score_dataset(
     *,
     input_path: Path,
@@ -234,7 +279,7 @@ def score_dataset(
                 )
                 tqdm.write(row["conversation_text"])
                 tqdm.write("Model output:")
-                raw_response = call_ollama_with_retries(
+                raw_response = call_ollama_with_heartbeat(
                     host=host,
                     model=model,
                     messages=build_prompt(row),
