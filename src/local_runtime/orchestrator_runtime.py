@@ -13,6 +13,7 @@ from src.compliance.embedding_layer import EmbeddingComplianceLayer
 from src.compliance.llm_judge import ComplianceJudge
 from src.compliance.rule_layer import RuleLayer
 from src.domain.models import BorrowerMessage
+from src.integrations.ollama_client import DEFAULT_QWEN_EMBEDDING_MODEL, DEFAULT_QWEN_LLM_MODEL
 from src.memory.sqlite_conversation_store import SQLiteConversationStore
 from src.memory.sqlite_event_log_store import SQLiteEventLogStore
 from src.memory.sqlite_model_registry import SQLiteModelRegistry
@@ -133,16 +134,16 @@ class OrchestratorLocalRuntime:
     def _bootstrap_model_registry(self) -> None:
         """Register local model versions once."""
         versions = {
-            "pipeline_llm": "qwen3.5:4b-q8_0",
-            "judge_llm": "qwen3.5:4b-q8_0",
-            "classification_model": "qwen3.5:4b-q8_0",
-            "micro_state_model": "qwen3.5:4b-q8_0",
-            "response_model": "qwen3.5:4b-q8_0",
-            "compliance_embedding": "qwen3-embedding:4b",
+            "pipeline_llm": DEFAULT_QWEN_LLM_MODEL,
+            "judge_llm": DEFAULT_QWEN_LLM_MODEL,
+            "classification_model": DEFAULT_QWEN_LLM_MODEL,
+            "micro_state_model": DEFAULT_QWEN_LLM_MODEL,
+            "response_model": DEFAULT_QWEN_LLM_MODEL,
+            "compliance_embedding": DEFAULT_QWEN_EMBEDDING_MODEL,
             "policy_model": "policy-rules-v0.1.0",
         }
         for component, version in versions.items():
-            if self.model_registry.get_version(component) is None:
+            if self.model_registry.get_version(component) != version:
                 self.model_registry.set_version(
                     component,
                     version,

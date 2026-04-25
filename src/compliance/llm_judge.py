@@ -5,12 +5,12 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from src.compliance.embedding_layer import EmbeddingScores
-from src.integrations.ollama_client import OllamaGenerateClient
+from src.integrations.ollama_client import DEFAULT_QWEN_LLM_MODEL, OllamaGenerateClient
 from src.nlp.json_output import parse_json_object
 from src.nlp.llm_client import LLMClient
 
 
-COMPLIANCE_JUDGE_MODEL = "qwen3.5:4b-q8_0"
+COMPLIANCE_JUDGE_MODEL = DEFAULT_QWEN_LLM_MODEL
 
 
 @dataclass(slots=True)

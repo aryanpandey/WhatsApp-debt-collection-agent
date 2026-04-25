@@ -7,6 +7,7 @@ from datetime import UTC, datetime
 import pytest
 
 from src.domain.models import ClassificationResult, ComplianceDecision, ConversationTurn, ResponsePlan
+from src.integrations.ollama_client import DEFAULT_QWEN_LLM_MODEL
 from src.local_runtime.orchestrator_runtime import OrchestratorLocalRuntime
 from src.memory.sqlite_conversation_store import SQLiteConversationStore
 from src.memory.sqlite_event_log_store import SQLiteEventLogStore
@@ -157,7 +158,7 @@ def test_sqlite_model_registry_persists_versions_and_updates(tmp_path) -> None:
     writer = SQLiteModelRegistry(db_path)
     update = writer.set_version(
         "pipeline_llm",
-        "qwen3.5:4b-q8_0",
+        DEFAULT_QWEN_LLM_MODEL,
         description="Initial local model.",
         metadata={"provider": "ollama"},
         timestamp=datetime(2026, 4, 24, tzinfo=UTC),
@@ -165,8 +166,8 @@ def test_sqlite_model_registry_persists_versions_and_updates(tmp_path) -> None:
     writer.close()
 
     reader = SQLiteModelRegistry(db_path)
-    assert reader.get_version("pipeline_llm") == "qwen3.5:4b-q8_0"
-    assert reader.list_versions() == {"pipeline_llm": "qwen3.5:4b-q8_0"}
+    assert reader.get_version("pipeline_llm") == DEFAULT_QWEN_LLM_MODEL
+    assert reader.list_versions() == {"pipeline_llm": DEFAULT_QWEN_LLM_MODEL}
     assert reader.list_updates() == [update]
     with pytest.raises(ValueError):
         reader.list_updates(limit=-1)
@@ -220,7 +221,7 @@ def test_local_runtime_persists_chat_turn_to_sqlite(tmp_path) -> None:
         "transition",
     ]
     assert trace_store.list_traces("c-local")[0].steps[0].name == "classification"
-    assert model_registry.get_version("pipeline_llm") == "qwen3.5:4b-q8_0"
+    assert model_registry.get_version("pipeline_llm") == DEFAULT_QWEN_LLM_MODEL
 
     reloaded = OrchestratorLocalRuntime(
         db_path,

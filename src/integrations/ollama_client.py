@@ -8,7 +8,7 @@ from typing import Any
 from urllib import request
 
 
-DEFAULT_QWEN_LLM_MODEL = "qwen3.5:4b-q8_0"
+DEFAULT_QWEN_LLM_MODEL = "qwen2.5:7b-instruct-q4_0"
 DEFAULT_QWEN_EMBEDDING_MODEL = "qwen3-embedding:4b"
 DEFAULT_OLLAMA_BASE_URL = "http://localhost:11434"
 
