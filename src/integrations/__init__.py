@@ -1,0 +1,2 @@
+"""External integration client contracts."""
+

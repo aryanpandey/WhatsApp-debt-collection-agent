@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Debt Agent Localhost</title>
+    <link rel="stylesheet" href="/static/styles.css" />
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="brand">Debt Agent Localhost Simulator</div>
+      <div class="controls">
+        <label for="conversationId">Conversation</label>
+        <input id="conversationId" value="local-demo" />
+        <button id="loadBtn">Load</button>
+        <button id="resetBtn" class="warn">Reset Conversation</button>
+      </div>
+    </header>
+
+    <nav class="tabs">
+      <button class="tab active" data-target="chatView">Chat</button>
+      <button class="tab" data-target="obsView">Observability</button>
+    </nav>
+
+    <main>
+      <section id="chatView" class="view active">
+        <aside class="stateCard">
+          <h3>Conversation State</h3>
+          <div id="stateSummary" class="kv"></div>
+        </aside>
+        <div class="chatArea">
+          <div id="chatMessages" class="chatMessages"></div>
+          <form id="chatForm" class="chatForm">
+            <input id="chatInput" placeholder="Type a borrower message..." maxlength="2000" />
+            <button type="submit">Send</button>
+          </form>
+        </div>
+      </section>
+
+      <section id="obsView" class="view">
+        <div class="obsGrid">
+          <div class="panel">
+            <h3>Eval Metrics</h3>
+            <div id="metrics" class="kv"></div>
+          </div>
+          <div class="panel">
+            <h3>Model Versions</h3>
+            <div id="modelVersions" class="kv"></div>
+          </div>
+        </div>
+
+        <div class="panel">
+          <h3>Execution Flow History</h3>
+          <div id="executionFlow"></div>
+        </div>
+
+        <div class="panel">
+          <h3>Evaluation History</h3>
+          <div id="evalHistory"></div>
+        </div>
+
+        <div class="panel">
+          <h3>Tracing</h3>
+          <div id="traces"></div>
+        </div>
+
+        <div class="panel">
+          <h3>Model Updates</h3>
+          <div id="modelUpdates"></div>
+        </div>
+      </section>
+    </main>
+
+    <script src="/static/app.js"></script>
+  </body>
+</html>
