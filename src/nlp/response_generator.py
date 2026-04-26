@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
+import json
 from dataclasses import dataclass
 
 from src.domain.models import ConversationContext, ResponsePlan
-from src.integrations.ollama_client import OllamaGenerateClient
+from src.integrations.ollama_client import AGENT_SYSTEM_PROMPT, OllamaGenerateClient
 from src.nlp.llm_client import LLMClient
 from src.nlp.prompt_builder import PromptBuilder
 from src.state.micro_states import ProbabilisticMicroState
@@ -79,14 +80,17 @@ class ResponseGenerator:
         classification: BorrowerClassification | None = None,
     ) -> ResponsePlan:
         """Generate outbound response text and response metadata."""
-        prompt = self.prompt_builder.build_response_prompt(
+        messages = self.prompt_builder.build_response_messages(
             context=context,
             spec_state=spec_state,
             classification=classification,
             micro_state=micro_state,
             strategy=strategy,
         )
-        draft = self.llm_client.generate(prompt).strip()
+        draft = self.llm_client.chat(messages).strip()
+        extracted = _extract_message_from_json(draft)
+        if extracted is not None:
+            draft = extracted
         mismatch = self.compliance_reviewer.review(
             response_text=draft,
             context=context,
@@ -99,7 +103,7 @@ class ResponseGenerator:
                 message_text=draft,
             )
 
-        repair_prompt = self.prompt_builder.build_response_prompt(
+        repair_messages = self.prompt_builder.build_response_messages(
             context=context,
             spec_state=spec_state,
             classification=classification,
@@ -109,7 +113,10 @@ class ResponseGenerator:
             previous_response=draft,
             correction_guidance=mismatch.guidance,
         )
-        repaired = self.llm_client.generate(repair_prompt).strip()
+        repaired = self.llm_client.chat(repair_messages).strip()
+        extracted = _extract_message_from_json(repaired)
+        if extracted is not None:
+            repaired = extracted
         return ResponsePlan(
             language=context.metadata.get("preferred_language", "english"),
             style_guardrails=["compliance_review_failed", "regenerated_with_compliance_feedback"],
@@ -124,20 +131,47 @@ class ResponseGenerator:
         reason: str,
     ) -> ResponsePlan:
         """Generate empathy-first response for hardship-sensitive situations."""
-        prompt = "\n".join(
-            [
-                "Generate an empathy-first debt-resolution response.",
-                f"Conversation id: {context.conversation_id}",
-                f"Reason: {reason}",
-                "Do not pressure the borrower. Offer human support if appropriate.",
-            ]
-        )
-        text = self.llm_client.generate(prompt).strip()
+        language = context.metadata.get("preferred_language", context.metadata.get("language", "english"))
+        messages = [
+            {"role": "system", "content": AGENT_SYSTEM_PROMPT},
+            {
+                "role": "user",
+                "content": "\n".join(
+                    [
+                        "Task: generate_safe_response",
+                        f"Language: {language}",
+                        f"Reason: {reason}",
+                        "Do not pressure the borrower. Offer human support if appropriate.",
+                        "Generate the next compliant borrower-facing response only.",
+                    ]
+                ),
+            },
+        ]
+        text = self.llm_client.chat(messages).strip()
         return ResponsePlan(
-            language=context.metadata.get("preferred_language", "english"),
+            language=language,
             style_guardrails=["empathy_first", "no_pressure"],
             message_text=text,
         )
+
+
+def _extract_message_from_json(text: str) -> str | None:
+    """If the model produced JSON instead of plain text, try to extract a usable message.
+
+    Returns ``None`` when the text is already plain language (the normal case).
+    """
+    stripped = text.strip()
+    if not stripped.startswith("{"):
+        return None
+    try:
+        payload = json.loads(stripped)
+    except json.JSONDecodeError:
+        return None
+    for key in ("corrected_response", "message", "response", "text"):
+        value = payload.get(key)
+        if isinstance(value, str) and value.strip():
+            return value.strip()
+    return None
 
 
 def _contains_sensitive_amount(text: str) -> bool:

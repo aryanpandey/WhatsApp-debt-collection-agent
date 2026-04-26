@@ -4,7 +4,10 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
+import random
 from datetime import UTC, datetime
+from collections import defaultdict
 from pathlib import Path
 from typing import Any
 
@@ -28,17 +31,72 @@ ESCALATION_LABELS = {"refuses", "disputes", "hardship"}
 RESOLUTION_LABELS = {"wants_settlement", "wants_closure"}
 
 
-def load_rows(path: Path, split: str) -> list[dict[str, Any]]:
-    """Load dataset rows for one split."""
+def load_rows(path: Path) -> list[dict[str, Any]]:
+    """Load dataset rows."""
     rows: list[dict[str, Any]] = []
     with path.open("r", encoding="utf-8") as handle:
         for line in handle:
             if not line.strip():
                 continue
-            row = json.loads(line)
-            if str(row["split"]) == split:
-                rows.append(row)
+            rows.append(json.loads(line))
     return rows
+
+
+def stratified_split_rows(
+    rows: list[dict[str, Any]],
+    *,
+    train_ratio: float,
+    validation_ratio: float,
+    test_ratio: float,
+    seed: int,
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]], list[dict[str, Any]]]:
+    """Split rows into stratified train/validation/test partitions."""
+    if not math.isclose(train_ratio + validation_ratio + test_ratio, 1.0, rel_tol=1e-9, abs_tol=1e-9):
+        raise ValueError("train_ratio + validation_ratio + test_ratio must equal 1.0.")
+    if min(train_ratio, validation_ratio, test_ratio) <= 0.0:
+        raise ValueError("split ratios must all be positive.")
+
+    grouped: dict[str, list[dict[str, Any]]] = defaultdict(list)
+    for row in rows:
+        grouped[str(row["label"])].append(row)
+
+    rng = random.Random(seed)
+    train_rows: list[dict[str, Any]] = []
+    validation_rows: list[dict[str, Any]] = []
+    test_rows: list[dict[str, Any]] = []
+
+    for label_rows in grouped.values():
+        rng.shuffle(label_rows)
+        total = len(label_rows)
+        train_count = max(1, int(round(total * train_ratio)))
+        validation_count = max(1, int(round(total * validation_ratio)))
+        if train_count + validation_count >= total:
+            overflow = train_count + validation_count - (total - 1)
+            if overflow > 0:
+                if validation_count > 1:
+                    reduction = min(validation_count - 1, overflow)
+                    validation_count -= reduction
+                    overflow -= reduction
+                if overflow > 0 and train_count > 1:
+                    reduction = min(train_count - 1, overflow)
+                    train_count -= reduction
+                    overflow -= reduction
+        test_count = total - train_count - validation_count
+        if test_count < 1:
+            if validation_count > 1:
+                validation_count -= 1
+                test_count += 1
+            elif train_count > 1:
+                train_count -= 1
+                test_count += 1
+        train_rows.extend(label_rows[:train_count])
+        validation_rows.extend(label_rows[train_count : train_count + validation_count])
+        test_rows.extend(label_rows[train_count + validation_count :])
+
+    rng.shuffle(train_rows)
+    rng.shuffle(validation_rows)
+    rng.shuffle(test_rows)
+    return train_rows, validation_rows, test_rows
 
 
 def score_rows(rows: list[dict[str, Any]], classifier: ClassificationEngine) -> list[dict[str, Any]]:
@@ -69,7 +127,7 @@ def score_rows(rows: list[dict[str, Any]], classifier: ClassificationEngine) -> 
             {
                 "id": row["id"],
                 "text": row["text"],
-                "user_messages": row.get("user_messages", [row["text"]]),
+                "conversation_window": row.get("conversation_window", []),
                 "spec_state": row["spec_state"],
                 "gold_label": row["label"],
                 "predicted_label": result.label,
@@ -81,14 +139,30 @@ def score_rows(rows: list[dict[str, Any]], classifier: ClassificationEngine) -> 
 
 
 def window_text(row: dict[str, Any]) -> str:
-    """Return the sliding window text passed to the LLM baseline."""
+    """Return the sliding window text passed to the LLM baseline.
+
+    Supports the ``conversation_window`` format (interleaved agent/borrower)
+    and the legacy ``user_messages`` format (borrower-only).
+    """
+    conv_window = row.get("conversation_window")
+    if isinstance(conv_window, list) and conv_window:
+        parts: list[str] = []
+        for msg in conv_window[-6:]:
+            role = msg.get("role", "borrower")
+            label = "Agent" if role in ("agent", "bot") else "Borrower"
+            text = str(msg.get("text", "")).strip()
+            if text:
+                parts.append(f"{label}: {text}")
+        if parts:
+            return "\n".join(parts)
+
     messages = row.get("user_messages")
-    if not isinstance(messages, list):
-        return str(row["text"])
-    window = [str(message).strip() for message in messages[-3:] if str(message).strip()]
-    if not window:
-        return str(row["text"])
-    return "\n".join(f"Borrower message {index + 1}: {message}" for index, message in enumerate(window))
+    if isinstance(messages, list):
+        window = [str(m).strip() for m in messages[-3:] if str(m).strip()]
+        if window:
+            return "\n".join(f"Borrower message {i + 1}: {m}" for i, m in enumerate(window))
+
+    return str(row["text"])
 
 
 def compute_metrics(rows: list[dict[str, Any]], predictions: list[str]) -> dict[str, Any]:
@@ -176,18 +250,28 @@ def main() -> int:
     """Run the LLM baseline scorer."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--input", type=Path, default=DEFAULT_INPUT)
-    parser.add_argument("--split", default="test", choices=["train", "val", "test"])
+    parser.add_argument("--train-ratio", type=float, default=0.8)
+    parser.add_argument("--validation-ratio", type=float, default=0.1)
+    parser.add_argument("--test-ratio", type=float, default=0.1)
+    parser.add_argument("--seed", type=int, default=13)
     parser.add_argument("--output", type=Path, default=DEFAULT_OUTPUT)
     parser.add_argument("--metrics-output", type=Path, default=DEFAULT_METRICS)
     args = parser.parse_args()
 
-    rows = load_rows(args.input, args.split)
+    rows = load_rows(args.input)
+    _, _, rows = stratified_split_rows(
+        rows,
+        train_ratio=args.train_ratio,
+        validation_ratio=args.validation_ratio,
+        test_ratio=args.test_ratio,
+        seed=args.seed,
+    )
     predictions = score_rows(rows, ClassificationEngine())
     metrics = compute_metrics(rows, [str(row["predicted_label"]) for row in predictions])
     write_jsonl(args.output, predictions)
     write_json(args.metrics_output, metrics)
     print(
-        f"llm baseline split={args.split} rows={len(rows)} "
+        f"llm baseline test_rows={len(rows)} "
         f"macro_f1={metrics['macro_f1']:.3f} accuracy={metrics['accuracy']:.3f} "
         f"escalation_recall={metrics['escalation_recall']:.3f}",
         flush=True,

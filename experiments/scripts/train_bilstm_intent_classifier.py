@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import json
 import math
+import random
 import re
 import time
 from collections import Counter, defaultdict
@@ -22,6 +23,13 @@ except ImportError as exc:  # pragma: no cover - exercised only when torch is ab
         "PyTorch is required for this experiment. Install with: "
         'python -m pip install "torch>=2.0.0"'
     ) from exc
+
+try:
+    import fasttext as _ft
+    import fasttext.util as _ft_util
+except ImportError:
+    _ft = None
+    _ft_util = None
 
 
 DEFAULT_INPUT = Path("experiments/datasets/borrower_intent_bilstm_seed.jsonl")
@@ -47,15 +55,15 @@ class TrainConfig:
     """BiLSTM training configuration."""
 
     max_vocab_size: int = 20000
-    max_length: int = 96
-    embedding_dim: int = 128
-    hidden_dim: int = 128
-    lstm_layers: int = 1
-    dropout: float = 0.3
-    batch_size: int = 32
-    learning_rate: float = 1e-3
-    epochs: int = 20
-    patience: int = 5
+    max_length: int = 192
+    embedding_dim: int = 256
+    hidden_dim: int = 256
+    lstm_layers: int = 3
+    dropout: float = 0.2
+    batch_size: int = 64
+    learning_rate: float = 1e-5
+    epochs: int = 200
+    patience: int = 30
     seed: int = 13
     include_spec_state: bool = True
     low_confidence_policy: str = "keep_top_label"
@@ -92,6 +100,43 @@ class IntentDataset(Dataset[tuple[torch.Tensor, torch.Tensor, torch.Tensor, str]
         )
 
 
+def load_fasttext_embeddings(
+    model_path: str,
+    vocab: dict[str, int],
+) -> tuple[torch.Tensor, int]:
+    """Build a pretrained embedding matrix from a FastText ``.bin`` model.
+
+    Returns ``(weight_matrix, embedding_dim)``.  For every token in
+    *vocab* the FastText model produces a vector — including OOV words,
+    because FastText decomposes them into character n-grams.  The
+    ``<pad>`` row (index 0) is kept as zeros.
+    """
+    if _ft is None:
+        raise SystemExit(
+            "The fasttext package is required for pretrained embeddings. "
+            "Install with: python -m pip install fasttext-wheel"
+        )
+    print(f"loading fasttext model from {model_path} …", flush=True)
+    ft_model = _ft.load_model(model_path)
+    ft_dim = ft_model.get_dimension()
+    matrix = torch.zeros(len(vocab), ft_dim)
+    hits = 0
+    for token, idx in vocab.items():
+        if idx == 0:
+            continue
+        vec = ft_model.get_word_vector(token)
+        matrix[idx] = torch.from_numpy(vec)
+        if vec.any():
+            hits += 1
+    coverage = hits / max(len(vocab) - 1, 1) * 100
+    print(
+        f"fasttext: dim={ft_dim}  vocab coverage={hits}/{len(vocab)-1} "
+        f"({coverage:.1f}%)",
+        flush=True,
+    )
+    return matrix, ft_dim
+
+
 class BiLSTMIntentModel(nn.Module):
     """Bidirectional LSTM text classifier."""
 
@@ -104,9 +149,15 @@ class BiLSTMIntentModel(nn.Module):
         hidden_dim: int,
         lstm_layers: int,
         dropout: float,
+        pretrained_embeddings: torch.Tensor | None = None,
+        freeze_embeddings: bool = False,
     ) -> None:
         super().__init__()
         self.embedding = nn.Embedding(vocab_size, embedding_dim, padding_idx=0)
+        if pretrained_embeddings is not None:
+            self.embedding = nn.Embedding.from_pretrained(
+                pretrained_embeddings, freeze=freeze_embeddings, padding_idx=0,
+            )
         self.lstm = nn.LSTM(
             input_size=embedding_dim,
             hidden_size=hidden_dim,
@@ -167,14 +218,31 @@ def row_text(row: dict[str, Any], *, include_spec_state: bool) -> str:
 
 
 def window_text(row: dict[str, Any]) -> str:
-    """Return the sliding window of up to three recent borrower messages."""
+    """Return the sliding window of up to six recent conversation messages.
+
+    Supports both the new ``conversation_window`` format (list of
+    ``{"role": ..., "text": ...}`` dicts with interleaved agent/borrower
+    turns) and the legacy ``user_messages`` format (borrower-only list).
+    """
+    conv_window = row.get("conversation_window")
+    if isinstance(conv_window, list) and conv_window:
+        parts: list[str] = []
+        for index, msg in enumerate(conv_window[-6:]):
+            role = msg.get("role", "borrower")
+            prefix = "agent" if role in ("agent", "bot") else "borrower"
+            text = str(msg.get("text", "")).strip()
+            if text:
+                parts.append(f"{prefix}_{index + 1} {text}")
+        if parts:
+            return " ".join(parts)
+
     messages = row.get("user_messages")
-    if not isinstance(messages, list):
-        return str(row["text"])
-    window = [str(message).strip() for message in messages[-3:] if str(message).strip()]
-    if not window:
-        return str(row["text"])
-    return " ".join(f"user_turn_{index + 1} {message}" for index, message in enumerate(window))
+    if isinstance(messages, list):
+        window = [str(m).strip() for m in messages[-3:] if str(m).strip()]
+        if window:
+            return " ".join(f"user_turn_{i + 1} {m}" for i, m in enumerate(window))
+
+    return str(row["text"])
 
 
 def build_vocab(rows: list[dict[str, Any]], config: TrainConfig) -> dict[str, int]:
@@ -211,12 +279,61 @@ def collate_batch(
     return token_ids, lengths, labels, row_ids
 
 
-def split_rows(rows: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], list[dict[str, Any]], list[dict[str, Any]]]:
-    """Split rows by explicit split field."""
-    by_split: dict[str, list[dict[str, Any]]] = defaultdict(list)
+def stratified_split_rows(
+    rows: list[dict[str, Any]],
+    *,
+    train_ratio: float,
+    validation_ratio: float,
+    test_ratio: float,
+    seed: int,
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]], list[dict[str, Any]]]:
+    """Split rows into stratified train/validation/test partitions."""
+    if not math.isclose(train_ratio + validation_ratio + test_ratio, 1.0, rel_tol=1e-9, abs_tol=1e-9):
+        raise ValueError("train_ratio + validation_ratio + test_ratio must equal 1.0.")
+    if min(train_ratio, validation_ratio, test_ratio) <= 0.0:
+        raise ValueError("split ratios must all be positive.")
+
+    grouped: dict[str, list[dict[str, Any]]] = defaultdict(list)
     for row in rows:
-        by_split[str(row["split"])].append(row)
-    return by_split["train"], by_split["val"], by_split["test"]
+        grouped[str(row["label"])].append(row)
+
+    rng = random.Random(seed)
+    train_rows: list[dict[str, Any]] = []
+    validation_rows: list[dict[str, Any]] = []
+    test_rows: list[dict[str, Any]] = []
+
+    for label_rows in grouped.values():
+        rng.shuffle(label_rows)
+        total = len(label_rows)
+        train_count = max(1, int(round(total * train_ratio)))
+        validation_count = max(1, int(round(total * validation_ratio)))
+        if train_count + validation_count >= total:
+            overflow = train_count + validation_count - (total - 1)
+            if overflow > 0:
+                if validation_count > 1:
+                    reduction = min(validation_count - 1, overflow)
+                    validation_count -= reduction
+                    overflow -= reduction
+                if overflow > 0 and train_count > 1:
+                    reduction = min(train_count - 1, overflow)
+                    train_count -= reduction
+                    overflow -= reduction
+        test_count = total - train_count - validation_count
+        if test_count < 1:
+            if validation_count > 1:
+                validation_count -= 1
+                test_count += 1
+            elif train_count > 1:
+                train_count -= 1
+                test_count += 1
+        train_rows.extend(label_rows[:train_count])
+        validation_rows.extend(label_rows[train_count : train_count + validation_count])
+        test_rows.extend(label_rows[train_count + validation_count :])
+
+    rng.shuffle(train_rows)
+    rng.shuffle(validation_rows)
+    rng.shuffle(test_rows)
+    return train_rows, validation_rows, test_rows
 
 
 def class_weights(rows: list[dict[str, Any]], label_to_id: dict[str, int]) -> torch.Tensor:
@@ -238,6 +355,8 @@ def train_model(
     label_to_id: dict[str, int],
     config: TrainConfig,
     device: torch.device,
+    pretrained_embeddings: torch.Tensor | None = None,
+    freeze_embeddings: bool = False,
 ) -> tuple[BiLSTMIntentModel, list[dict[str, Any]]]:
     """Train model and keep the best validation checkpoint in memory."""
     torch.manual_seed(config.seed)
@@ -248,6 +367,8 @@ def train_model(
         hidden_dim=config.hidden_dim,
         lstm_layers=config.lstm_layers,
         dropout=config.dropout,
+        pretrained_embeddings=pretrained_embeddings,
+        freeze_embeddings=freeze_embeddings,
     ).to(device)
     train_dataset = IntentDataset(train_rows, vocab=vocab, label_to_id=label_to_id, config=config)
     train_loader = DataLoader(
@@ -339,12 +460,13 @@ def predict_rows(
             confidence = confidence_from_probability(max_probability)
             if config.low_confidence_policy == "force_unclear" and confidence == "low":
                 label = "unclear"
+            source_row = id_to_row[row_id]
             predictions.append(
                 {
                     "id": row_id,
-                    "text": id_to_row[row_id]["text"],
-                    "user_messages": id_to_row[row_id].get("user_messages", [id_to_row[row_id]["text"]]),
-                    "gold_label": id_to_row[row_id]["label"],
+                    "text": source_row["text"],
+                    "conversation_window": source_row.get("conversation_window", []),
+                    "gold_label": source_row["label"],
                     "label": label,
                     "confidence": confidence,
                     "max_probability": max_probability,
@@ -506,11 +628,26 @@ def main() -> int:
     parser.add_argument("--patience", type=int, default=5)
     parser.add_argument("--seed", type=int, default=13)
     parser.add_argument("--no-spec-state", action="store_true")
+    parser.add_argument("--train-ratio", type=float, default=0.8)
+    parser.add_argument("--validation-ratio", type=float, default=0.1)
+    parser.add_argument("--test-ratio", type=float, default=0.1)
     parser.add_argument("--low-confidence-policy", choices=["keep_top_label", "force_unclear"], default="keep_top_label")
+    parser.add_argument(
+        "--fasttext-model", type=Path, default=None,
+        help="Path to a FastText .bin model for pretrained embeddings (overrides --embedding-dim to match the model dimension, typically 300).",
+    )
+    parser.add_argument(
+        "--freeze-embeddings", action="store_true",
+        help="Freeze the pretrained embedding layer during training (only applies when --fasttext-model is set).",
+    )
     args = parser.parse_args()
 
+    pretrained_embeddings: torch.Tensor | None = None
+    freeze_embeddings: bool = args.freeze_embeddings
+    effective_embedding_dim: int = args.embedding_dim
+
     config = TrainConfig(
-        embedding_dim=args.embedding_dim,
+        embedding_dim=effective_embedding_dim,
         hidden_dim=args.hidden_dim,
         dropout=args.dropout,
         batch_size=args.batch_size,
@@ -525,12 +662,37 @@ def main() -> int:
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
     rows = load_rows(args.input)
-    train_rows, val_rows, test_rows = split_rows(rows)
+    train_rows, val_rows, test_rows = stratified_split_rows(
+        rows,
+        train_ratio=args.train_ratio,
+        validation_ratio=args.validation_ratio,
+        test_ratio=args.test_ratio,
+        seed=config.seed,
+    )
     label_to_id = {label: index for index, label in enumerate(LABELS)}
     vocab = build_vocab(train_rows, config)
+
+    if args.fasttext_model:
+        pretrained_embeddings, ft_dim = load_fasttext_embeddings(
+            str(args.fasttext_model), vocab,
+        )
+        effective_embedding_dim = ft_dim
+        config = TrainConfig(
+            embedding_dim=ft_dim,
+            hidden_dim=args.hidden_dim,
+            dropout=args.dropout,
+            batch_size=args.batch_size,
+            learning_rate=args.learning_rate,
+            epochs=args.epochs,
+            patience=args.patience,
+            seed=args.seed,
+            include_spec_state=not args.no_spec_state,
+            low_confidence_policy=args.low_confidence_policy,
+        )
+
     print(
         f"loaded rows train={len(train_rows)} val={len(val_rows)} test={len(test_rows)} "
-        f"vocab={len(vocab)} device={device}",
+        f"vocab={len(vocab)} embedding_dim={config.embedding_dim} device={device}",
         flush=True,
     )
 
@@ -541,6 +703,8 @@ def main() -> int:
         label_to_id=label_to_id,
         config=config,
         device=device,
+        pretrained_embeddings=pretrained_embeddings,
+        freeze_embeddings=freeze_embeddings,
     )
     test_predictions = predict_rows(model, test_rows, vocab=vocab, config=config, device=device)
     test_metrics = compute_metrics(test_rows, [prediction["label"] for prediction in test_predictions])
@@ -559,18 +723,37 @@ def main() -> int:
             "config": asdict(config),
             "labels": LABELS,
             "vocab_size": len(vocab),
+            "fasttext_model": str(args.fasttext_model) if args.fasttext_model else None,
+            "freeze_embeddings": freeze_embeddings,
         },
         args.output_dir / "model.pt",
     )
-    write_json(args.output_dir / "tokenizer.json", {"type": "regex_word", "vocab": vocab})
+    tokenizer_meta: dict[str, Any] = {"type": "regex_word", "vocab": vocab}
+    if args.fasttext_model:
+        tokenizer_meta["pretrained_embeddings"] = {
+            "source": "fasttext",
+            "model": str(args.fasttext_model),
+            "dimension": config.embedding_dim,
+            "frozen": freeze_embeddings,
+        }
+    write_json(args.output_dir / "tokenizer.json", tokenizer_meta)
     write_json(args.output_dir / "label_map.json", {"label_to_id": label_to_id, "id_to_label": LABELS})
     write_json(args.output_dir / "config.json", asdict(config))
+    embedding_info: dict[str, Any] = {"type": "random", "dim": config.embedding_dim}
+    if args.fasttext_model:
+        embedding_info = {
+            "type": "fasttext",
+            "model": str(args.fasttext_model),
+            "dim": config.embedding_dim,
+            "frozen": freeze_embeddings,
+        }
     write_json(
         args.output_dir / "bilstm_intent_metrics.json",
         {
             "train_rows": len(train_rows),
             "val_rows": len(val_rows),
             "test_rows": len(test_rows),
+            "embeddings": embedding_info,
             "validation": val_metrics,
             "test": test_metrics,
             "baselines": {

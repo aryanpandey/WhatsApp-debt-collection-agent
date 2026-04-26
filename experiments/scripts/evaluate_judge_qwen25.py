@@ -19,6 +19,7 @@ from qwen25_experiment_common import PINNED_OLLAMA_MODEL, load_jsonl, validate_p
 
 DEFAULT_TEST = Path("experiments/datasets/qwen25_judge_sft_test.jsonl")
 DEFAULT_OUTPUT = Path("experiments/outputs/qwen2.5-judge-eval-metrics.json")
+DEFAULT_OLLAMA_NUM_THREAD = 8
 
 
 def main() -> int:
@@ -60,7 +61,13 @@ def _evaluate_model(model: str, rows: list[dict[str, Any]], host: str, temperatu
     for row in rows:
         task = str(row["task"])
         task_counts[task] = task_counts.get(task, 0) + 1
-        response = _call_ollama(host=host, model=model, messages=row["messages"][:2], temperature=temperature)
+        response = _call_ollama(
+            host=host,
+            model=model,
+            messages=row["messages"][:2],
+            temperature=temperature,
+            num_thread=DEFAULT_OLLAMA_NUM_THREAD,
+        )
         expected = _parse_json(str(row["messages"][2]["content"]))
         actual = _parse_json(response)
         if actual is None or expected is None:
@@ -107,13 +114,20 @@ def _parse_json(text: str) -> dict[str, Any] | None:
     return None
 
 
-def _call_ollama(*, host: str, model: str, messages: list[dict[str, str]], temperature: float) -> str:
+def _call_ollama(
+    *,
+    host: str,
+    model: str,
+    messages: list[dict[str, str]],
+    temperature: float,
+    num_thread: int,
+) -> str:
     """Call Ollama chat endpoint."""
     payload = {
         "model": model,
         "messages": messages,
         "stream": False,
-        "options": {"temperature": temperature},
+        "options": {"temperature": temperature, "num_thread": num_thread},
     }
     request = urllib.request.Request(
         f"{host.rstrip('/')}/api/chat",
@@ -134,4 +148,3 @@ def _call_ollama(*, host: str, model: str, messages: list[dict[str, str]], tempe
 
 if __name__ == "__main__":
     raise SystemExit(main())
-

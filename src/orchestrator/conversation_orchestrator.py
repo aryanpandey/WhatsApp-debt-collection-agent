@@ -33,10 +33,10 @@ from src.state.transition_rules import TransitionResolver
 class ConversationOrchestrator:
     """Coordinates full turn lifecycle across state, policy, compliance, and execution."""
 
-    INITIAL_OUTBOUND_MESSAGE = (
-        "Hello, this is Priya from Riverline Financial Services. "
-        "I am reaching out about your account. Before we discuss any details, "
-        "could you please confirm I am speaking with the right person?"
+    INITIAL_OUTBOUND_TEMPLATE = (
+        "Hi {borrower_name}, Priya here, Riverline Financial Services' automated WhatsApp assistant. "
+        "I need to verify the account linked to this number before sharing any details. "
+        "Please confirm the last four digits of your registered mobile number."
     )
 
     def __init__(
@@ -73,6 +73,8 @@ class ConversationOrchestrator:
         conversation_id: str,
         borrower_id: str,
         channel: str = "whatsapp",
+        borrower_name: str | None = None,
+        metadata: dict | None = None,
         started_at: datetime | None = None,
     ) -> ConversationTurn:
         """Create the initial agent-authored outreach turn when a conversation is new."""
@@ -85,6 +87,8 @@ class ConversationOrchestrator:
         to_state = SpecState.MESSAGE_RECEIVED
         turn_index = 1
         trace_id = self.trace_store.start_trace(conversation_id, turn_index, started_at=timestamp)
+        outbound_message = self.initial_outbound_message(borrower_name)
+        inbound_payload = {"channel": channel, "borrower_id": borrower_id, **(metadata or {})}
         policy = PolicyDecision(
             strategy="initial_outreach",
             candidate_next_spec_state=to_state.value,
@@ -94,7 +98,7 @@ class ConversationOrchestrator:
             trace_id,
             "initial_outreach",
             {"channel": channel, "borrower_id": borrower_id},
-            {"message": self.INITIAL_OUTBOUND_MESSAGE},
+            {"message": outbound_message},
         )
         self.state_store.set_spec_state(conversation_id, to_state)
         self.state_store.set_execution_state(conversation_id, ExecutionState.AWAITING_EXTERNAL_EVENT)
@@ -103,7 +107,7 @@ class ConversationOrchestrator:
             conversation_id=conversation_id,
             timestamp=timestamp,
             inbound_type="agent_initiated",
-            inbound_payload={"channel": channel, "borrower_id": borrower_id},
+            inbound_payload=inbound_payload,
             spec_state_before=from_state.value,
             spec_state_after=to_state.value,
             micro_state=None,
@@ -111,11 +115,17 @@ class ConversationOrchestrator:
             compliance=None,
             policy=policy,
             action=None,
-            outbound_message=self.INITIAL_OUTBOUND_MESSAGE,
+            outbound_message=outbound_message,
         )
         self.conversation_store.append_turn(turn)
         self.trace_store.complete_trace(trace_id, completed_at=datetime.now(UTC))
         return turn
+
+    @classmethod
+    def initial_outbound_message(cls, borrower_name: str | None = None) -> str:
+        """Return the verification-first initial outreach message."""
+        display_name = borrower_name or "there"
+        return cls.INITIAL_OUTBOUND_TEMPLATE.format(borrower_name=display_name)
 
     def process_borrower_message(self, message: BorrowerMessage) -> ConversationTurn:
         """Run end-to-end processing for a borrower message turn."""
@@ -176,6 +186,10 @@ class ConversationOrchestrator:
             )
 
             self.state_store.set_execution_state(message.conversation_id, ExecutionState.RESPONSE_GENERATION_PENDING)
+            context.metadata["recent_conversation"] = _render_recent_conversation(
+                self.conversation_store.get_recent_turns(message.conversation_id, 4),
+                current_borrower_text=message.text,
+            )
             response = self.response_generator.generate(
                 context=context,
                 spec_state=to_state,
@@ -325,3 +339,28 @@ def _action_decision(action_request: ActionRequest | None) -> ActionDecision | N
         action_type=action_request.action_type.value,
         parameters=dict(action_request.parameters),
     )
+
+
+def _render_recent_conversation(
+    turns: list[ConversationTurn],
+    *,
+    current_borrower_text: str | None = None,
+) -> str:
+    """Render recent turns in the format the SFT model was trained on.
+
+    Matches the ``build_agent_sft_dataset.py`` convention::
+
+        0. Bot: Hi Arjun! ...
+        1. Borrower: Hello ...
+    """
+    lines: list[str] = []
+    for turn in turns:
+        if turn.outbound_message:
+            lines.append(f"{len(lines)}. Bot: {turn.outbound_message}")
+        if turn.inbound_type == "borrower_message":
+            text = turn.inbound_payload.get("text", "")
+            if text:
+                lines.append(f"{len(lines)}. Borrower: {text}")
+    if current_borrower_text:
+        lines.append(f"{len(lines)}. Borrower: {current_borrower_text}")
+    return "\n".join(lines)

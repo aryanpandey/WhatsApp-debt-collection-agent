@@ -101,6 +101,23 @@ CREATE TABLE IF NOT EXISTS compliance_examples (
 
 CREATE INDEX IF NOT EXISTS idx_compliance_examples_category
 ON compliance_examples (category);
+
+CREATE TABLE IF NOT EXISTS demo_borrower_profiles (
+    conversation_id TEXT PRIMARY KEY,
+    borrower_id TEXT NOT NULL,
+    full_name TEXT NOT NULL,
+    preferred_language TEXT,
+    zone TEXT,
+    dpd INTEGER,
+    pos REAL,
+    tos REAL,
+    settlement_floor REAL,
+    registered_mobile_last4 TEXT,
+    metadata_json TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_demo_borrower_profiles_borrower
+ON demo_borrower_profiles (borrower_id);
 """
 
 

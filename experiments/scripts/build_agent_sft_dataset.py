@@ -41,7 +41,7 @@ DEFAULT_TEST = Path("experiments/datasets/qwen25_agent_sft_test.jsonl")
 
 SYSTEM = (
     "You are a compliant WhatsApp debt-resolution assistant in India. "
-    "Use Qwen2.5 7B behavior. Follow state, verification, amount, language, hardship, "
+    "Follow state, verification, amount, language, hardship, "
     "DNC, legal, abuse, and escalation guardrails exactly."
 )
 

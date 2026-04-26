@@ -22,26 +22,32 @@ The seed compliance dataset for the projection-head experiment is stored at [`co
 
 ## Borrower intent BiLSTM seed dataset
 
-The seed dataset for the BiLSTM borrower-intent experiment is stored at [`borrower_intent_bilstm_seed.jsonl`](borrower_intent_bilstm_seed.jsonl).
+The borrower-intent corpus for the BiLSTM experiment is stored at [`borrower_intent_bilstm_seed.jsonl`](borrower_intent_bilstm_seed.jsonl).
 
-It contains 205 manually drafted sliding-window rows across the seven `BorrowerClassification` labels. Each row has `user_messages`, an ordered list of the 1-3 most recent borrower messages, and `text`, the latest borrower message.
+It contains 5,583 conversation-window rows across the seven `BorrowerClassification` labels. Each row has `conversation_window`, an ordered list of up to 6 recent messages in natural interleaved agent/borrower conversation flow, and `text`, the latest borrower message being classified.
 
-- train: 177 rows
-- validation: 14 rows, 2 per label
-- test: 14 rows, 2 per label
+The conversation window format is:
 
-The training split is slightly weighted toward escalation-sensitive labels:
+```json
+"conversation_window": [
+  {"role": "agent", "text": "..."},
+  {"role": "borrower", "text": "..."},
+  {"role": "agent", "text": "..."},
+  {"role": "borrower", "text": "..."},
+  {"role": "agent", "text": "..."},
+  {"role": "borrower", "text": "..."}
+]
+```
 
-- `wants_settlement`: 25 train rows
-- `wants_closure`: 24 train rows
-- `refuses`: 26 train rows
-- `disputes`: 26 train rows
-- `hardship`: 26 train rows
-- `asks_time`: 25 train rows
-- `unclear`: 25 train rows
+The trainer and baseline scripts treat this file as one pooled corpus and create a seeded stratified 80/10/10 split at runtime. The stored `split` field is kept as provenance but is not used for the experiment split.
 
-Validate it with:
+The corpus combines:
+
+- **5,542 production rows** extracted from `data/production_logs.jsonl` using sliding-window extraction over real conversation history. Duplicate and looping bot messages are deduplicated. Emails and currency amounts are redacted.
+- **41 hand-crafted seed rows** with natural 6-message conversation flow, covering gaps in production data (especially `wants_closure` in English/Hinglish and `refuses` in English).
+
+The dataset can be rebuilt from source data using:
 
 ```bash
-.venv/bin/python experiments/scripts/validate_bilstm_intent_dataset.py
+.venv/bin/python experiments/scripts/rebuild_bilstm_conv_window.py
 ```

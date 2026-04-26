@@ -25,6 +25,12 @@ class FakeLLMClient:
         self.prompts.append(prompt)
         return self.output
 
+    def chat(self, messages: list[dict[str, str]]) -> str:
+        """Return configured output and record the user message content."""
+        user_content = messages[-1]["content"] if messages else ""
+        self.prompts.append(user_content)
+        return self.output
+
 
 @pytest.fixture
 def context() -> ConversationContext:

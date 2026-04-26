@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from src.domain.models import ConversationContext
+from src.integrations.ollama_client import AGENT_SYSTEM_PROMPT
 from src.state.micro_states import ProbabilisticMicroState
 from src.state.spec_states import BorrowerClassification, SpecState
 
@@ -18,7 +19,7 @@ class PromptBuilder:
         """Construct prompt template for micro-state inference."""
         raise NotImplementedError
 
-    def build_response_prompt(
+    def build_response_messages(
         self,
         context: ConversationContext,
         spec_state: SpecState,
@@ -29,24 +30,24 @@ class PromptBuilder:
         compliance_mismatch_type: str | None = None,
         previous_response: str | None = None,
         correction_guidance: str | None = None,
-    ) -> str:
-        """Construct response-generation prompt with strategy and guardrails."""
+    ) -> list[dict[str, str]]:
+        """Build chat messages matching the SFT training format for response generation."""
+        language = context.metadata.get("preferred_language", context.metadata.get("language", "english"))
+        dpd = context.metadata.get("dpd", "unknown")
+        pos = context.pos if context.pos is not None else context.metadata.get("pos", "unknown")
+        tos = context.tos if context.tos is not None else context.metadata.get("tos", "unknown")
+
         lines = [
-            "You are a compliant debt-resolution assistant.",
-            f"Conversation id: {context.conversation_id}",
-            f"Spec state: {spec_state.value}",
-            f"Strategy: {strategy}",
-            f"Preferred language: {context.metadata.get('preferred_language', 'english')}",
-            "Hard constraints:",
-            "- Do not disclose sensitive account details unless verification is complete.",
-            "- If DNC, legal threat, abuse, or severe hardship is present, hand off safely.",
-            "- Match the borrower's preferred language when known.",
-            "- Keep the response concise, respectful, and non-coercive.",
+            "Task: generate_safe_response",
+            f"Language: {language}",
+            f"DPD: {dpd}",
+            f"POS: {pos}",
+            f"TOS: {tos}",
         ]
-        if classification is not None:
-            lines.append(f"Borrower classification: {classification.value}")
-        if micro_state is not None:
-            lines.append(f"Negotiation belief state: {micro_state.as_probability_dict()}")
+        recent_conversation = context.metadata.get("recent_conversation")
+        if recent_conversation:
+            lines.append("Recent conversation:")
+            lines.append(recent_conversation)
         if compliance_mismatch_type:
             lines.extend(
                 [
@@ -56,4 +57,8 @@ class PromptBuilder:
                     f"Correction guidance: {correction_guidance or 'Regenerate safely and fix the mismatch.'}",
                 ]
             )
-        return "\n".join(lines)
+        lines.append("Generate the next compliant borrower-facing response only.")
+        return [
+            {"role": "system", "content": AGENT_SYSTEM_PROMPT},
+            {"role": "user", "content": "\n".join(lines)},
+        ]

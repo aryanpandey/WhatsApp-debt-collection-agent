@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from src.domain.models import BorrowerMessage, ConversationContext
-from src.integrations.ollama_client import OllamaGenerateClient
+from src.integrations.ollama_client import AGENT_SYSTEM_PROMPT, OllamaGenerateClient
 from src.nlp.json_output import parse_json_object
 from src.nlp.llm_client import LLMClient
 
@@ -25,16 +25,17 @@ class LanguageDetector:
         if metadata_language in {"english", "hindi", "hinglish", "romanized_hindi"}:
             return str(metadata_language)
 
-        payload = parse_json_object(self.llm_client.generate(_language_prompt(message, context)))
+        messages = _language_messages(message, context)
+        payload = parse_json_object(self.llm_client.chat(messages))
         language = str(payload.get("language", "english"))
         if language not in {"english", "hindi", "hinglish", "romanized_hindi"}:
             return "english"
         return language
 
 
-def _language_prompt(message: BorrowerMessage, context: ConversationContext) -> str:
-    """Build a JSON-only language detection prompt."""
-    return "\n".join(
+def _language_messages(message: BorrowerMessage, context: ConversationContext) -> list[dict[str, str]]:
+    """Build chat messages for language detection."""
+    user_content = "\n".join(
         [
             "Detect the borrower's preferred response language.",
             "Return only JSON with key: language.",
@@ -45,3 +46,7 @@ def _language_prompt(message: BorrowerMessage, context: ConversationContext) -> 
             f"Borrower message: {message.text}",
         ]
     )
+    return [
+        {"role": "system", "content": AGENT_SYSTEM_PROMPT},
+        {"role": "user", "content": user_content},
+    ]

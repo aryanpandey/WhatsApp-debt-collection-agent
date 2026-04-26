@@ -8,6 +8,7 @@ from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
+from src.local_runtime.demo_profiles import DEFAULT_DEMO_CONVERSATION_ID
 from src.local_runtime.models import ChatRequest, ChatResponse, ResetRequest, ResetResponse
 from src.local_runtime.orchestrator_runtime import OrchestratorLocalRuntime
 
@@ -40,7 +41,7 @@ def conversations() -> dict[str, list[str]]:
 
 
 @app.get("/api/state")
-def state(conversation_id: str = "local-demo") -> dict:
+def state(conversation_id: str = DEFAULT_DEMO_CONVERSATION_ID) -> dict:
     """Fetch full state snapshot for a conversation."""
     return runtime.snapshot(conversation_id)
 

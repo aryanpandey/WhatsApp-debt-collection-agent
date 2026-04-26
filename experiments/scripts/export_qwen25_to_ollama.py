@@ -39,6 +39,7 @@ def _modelfile(gguf_path: Path) -> str:
 PARAMETER temperature 0.2
 PARAMETER top_p 0.9
 PARAMETER repeat_penalty 1.08
+PARAMETER num_thread 8
 
 TEMPLATE """{{{{ if .System }}}}<|im_start|>system
 {{{{ .System }}}}<|im_end|>
@@ -47,7 +48,7 @@ TEMPLATE """{{{{ if .System }}}}<|im_start|>system
 {{{{ end }}}}<|im_start|>assistant
 {{{{ .Response }}}}"""
 
-SYSTEM """You are a compliant WhatsApp debt-resolution model using Qwen2.5 7B behavior."""
+SYSTEM """You are a compliant WhatsApp debt-resolution assistant in India. Follow state, verification, amount, language, hardship, DNC, legal, abuse, and escalation guardrails exactly."""
 '''
 
 

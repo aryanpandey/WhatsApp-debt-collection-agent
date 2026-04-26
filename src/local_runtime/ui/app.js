@@ -28,7 +28,7 @@ loadBtn.addEventListener("click", async () => {
 });
 
 resetBtn.addEventListener("click", async () => {
-  const conversationId = conversationInput.value.trim() || "local-demo";
+  const conversationId = conversationInput.value.trim() || "aryan-pandey";
   await fetch("/api/reset", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -41,9 +41,14 @@ chatForm.addEventListener("submit", async (event) => {
   event.preventDefault();
   const message = chatInput.value.trim();
   if (!message) return;
-  const conversationId = conversationInput.value.trim() || "local-demo";
+  const conversationId = conversationInput.value.trim() || "aryan-pandey";
 
+  chatInput.value = "";
   chatInput.disabled = true;
+
+  appendBubble(message, "user");
+  const typingEl = appendTypingIndicator();
+
   try {
     const response = await fetch("/api/chat", {
       method: "POST",
@@ -57,8 +62,8 @@ chatForm.addEventListener("submit", async (event) => {
     const payload = await response.json();
     currentSnapshot = payload.snapshot;
     renderAll(currentSnapshot);
-    chatInput.value = "";
   } catch (error) {
+    typingEl.remove();
     alert(error.message);
   } finally {
     chatInput.disabled = false;
@@ -67,7 +72,7 @@ chatForm.addEventListener("submit", async (event) => {
 });
 
 async function refreshState() {
-  const conversationId = conversationInput.value.trim() || "local-demo";
+  const conversationId = conversationInput.value.trim() || "aryan-pandey";
   const response = await fetch(`/api/state?conversation_id=${encodeURIComponent(conversationId)}`);
   currentSnapshot = await response.json();
   renderAll(currentSnapshot);
@@ -76,6 +81,7 @@ async function refreshState() {
 function renderAll(snapshot) {
   renderKV(stateSummary, {
     conversation_id: snapshot.conversation.conversation_id,
+    borrower_name: snapshot.conversation.borrower_name,
     spec_state: snapshot.conversation.spec_state,
     execution_state: snapshot.conversation.execution_state,
     dpd: snapshot.conversation.dpd,
@@ -248,6 +254,28 @@ function renderModelUpdates(items) {
       `
     )
     .join("");
+}
+
+function appendBubble(text, role) {
+  const wrapper = document.createElement("div");
+  wrapper.className = `bubble ${role}`;
+  wrapper.innerHTML = `<div>${escapeHtml(text)}</div>`;
+  chatMessages.appendChild(wrapper);
+  chatMessages.scrollTop = chatMessages.scrollHeight;
+  return wrapper;
+}
+
+function appendTypingIndicator() {
+  const wrapper = document.createElement("div");
+  wrapper.className = "bubble agent typing-indicator";
+  wrapper.innerHTML = `<div class="dots">
+    <span class="dot"></span>
+    <span class="dot"></span>
+    <span class="dot"></span>
+  </div>`;
+  chatMessages.appendChild(wrapper);
+  chatMessages.scrollTop = chatMessages.scrollHeight;
+  return wrapper;
 }
 
 function formatValue(value) {

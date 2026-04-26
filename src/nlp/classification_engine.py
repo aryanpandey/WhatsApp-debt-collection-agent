@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from src.domain.models import BorrowerMessage, ClassificationResult, ConversationContext
-from src.integrations.ollama_client import OllamaGenerateClient
+from src.integrations.ollama_client import AGENT_SYSTEM_PROMPT, OllamaGenerateClient
 from src.nlp.json_output import parse_json_object
 from src.nlp.llm_client import LLMClient
 from src.state.spec_states import BorrowerClassification, ConfidenceLevel
@@ -22,7 +22,8 @@ class ClassificationEngine:
 
     def classify(self, message: BorrowerMessage, context: ConversationContext) -> ClassificationResult:
         """Return intent classification and confidence for the given message."""
-        payload = parse_json_object(self.llm_client.generate(_classification_prompt(message, context)))
+        messages = _classification_messages(message, context)
+        payload = parse_json_object(self.llm_client.chat(messages))
         label = str(payload.get("label", BorrowerClassification.UNCLEAR.value))
         confidence = str(payload.get("confidence", ConfidenceLevel.LOW.value))
         if label not in _ALLOWED_LABELS:
@@ -40,15 +41,21 @@ class ClassificationEngine:
         return self.classify(message, context)
 
 
-def _classification_prompt(message: BorrowerMessage, context: ConversationContext) -> str:
-    """Build a JSON-only classification prompt."""
-    return "\n".join(
+def _classification_messages(message: BorrowerMessage, context: ConversationContext) -> list[dict[str, str]]:
+    """Build chat messages matching the SFT training format for classification."""
+    language = context.metadata.get("preferred_language", context.metadata.get("language", "unknown"))
+    user_content = "\n".join(
         [
-            "Classify the borrower message for a debt-resolution agent.",
-            "Return only JSON with keys: label, confidence, rationale.",
+            "Task: classify_borrower_intent",
+            f"Spec state context: {context.spec_state}",
+            f"Language: {language}",
             "Allowed labels: unclear, wants_settlement, wants_closure, refuses, disputes, hardship, asks_time.",
             "Allowed confidence values: high, medium, low.",
-            f"Spec state: {context.spec_state}",
             f"Borrower message: {message.text}",
+            "Return only JSON with keys: label, confidence, rationale.",
         ]
     )
+    return [
+        {"role": "system", "content": AGENT_SYSTEM_PROMPT},
+        {"role": "user", "content": user_content},
+    ]

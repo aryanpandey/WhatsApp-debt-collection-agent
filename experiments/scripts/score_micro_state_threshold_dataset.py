@@ -17,7 +17,7 @@ from typing import Any
 from tqdm import tqdm
 
 
-DEFAULT_MODEL = "qwen2.5:7b-instruct-q4_0"
+DEFAULT_MODEL = "qwen2.5-7b-agent-debt:v0.1"
 DEFAULT_HOST = "http://localhost:11434"
 MAX_OLLAMA_RETRIES = 3
 HEARTBEAT_SECONDS = 30

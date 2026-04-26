@@ -78,13 +78,16 @@ def test_orchestrator_can_start_with_agent_first_message(stores) -> None:
         conversation_id="c1",
         borrower_id="b1",
         channel="localhost",
+        borrower_name="Aryan Pandey",
         started_at=datetime(2026, 4, 24, tzinfo=UTC),
     )
 
     assert turn.inbound_type == "agent_initiated"
     assert turn.spec_state_before == "new"
     assert turn.spec_state_after == "message_received"
-    assert turn.outbound_message == ConversationOrchestrator.INITIAL_OUTBOUND_MESSAGE
+    assert turn.outbound_message == ConversationOrchestrator.initial_outbound_message("Aryan Pandey")
+    assert "automated WhatsApp assistant" in turn.outbound_message
+    assert "right person" not in turn.outbound_message
     assert turn.classification is None
     assert turn.micro_state is None
     assert turn.compliance is None
