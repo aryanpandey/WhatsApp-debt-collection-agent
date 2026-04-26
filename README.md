@@ -77,6 +77,7 @@ This repo now includes a take-home-ready evaluator bundle:
 - evaluator entrypoint: [`eval_takehome.py`](/Users/aryanpandey/Documents/codebases/WhatsApp-debt-collection-agent/eval_takehome.py)
 - formal spec: [`spec.tex`](/Users/aryanpandey/Documents/codebases/WhatsApp-debt-collection-agent/spec.tex)
 - actual evaluation data: [`data/conversation_agent.sqlite3`](/Users/aryanpandey/Documents/codebases/WhatsApp-debt-collection-agent/data/conversation_agent.sqlite3)
+- SQLite SQL dump: [`data/conversation_agent_dump.sql`](/Users/aryanpandey/Documents/codebases/WhatsApp-debt-collection-agent/data/conversation_agent_dump.sql)
 - generated violation report: [`reports/sqlite_violation_report.json`](/Users/aryanpandey/Documents/codebases/WhatsApp-debt-collection-agent/reports/sqlite_violation_report.json)
 - readable report summary: [`reports/sqlite_violation_report.md`](/Users/aryanpandey/Documents/codebases/WhatsApp-debt-collection-agent/reports/sqlite_violation_report.md)
 - evaluator writeup: [`docs/EVALUATOR_WRITEUP.md`](/Users/aryanpandey/Documents/codebases/WhatsApp-debt-collection-agent/docs/EVALUATOR_WRITEUP.md)
@@ -92,6 +93,7 @@ python eval_takehome.py \
 ```
 
 The evaluator also supports JSONL inputs such as `data/production_logs.jsonl`.
+The checked-in SQL dump can be regenerated with `sqlite3 data/conversation_agent.sqlite3 .dump > data/conversation_agent_dump.sql`.
 The current submission pass excludes the quiet-hours outbound rule.
 It also excludes post-escalation `escalated -> escalated` handoff bookkeeping and paired post-terminal findings.
 It treats `clear_response` as an accepted runtime extension to the base spec.
@@ -273,11 +275,52 @@ experiments/
 
 ### 1. Python Environment
 
+### 1. Python Environment
+
 ```bash
 python3 -m venv .venv
 .venv/bin/python -m pip install -r requirements.txt
 ```
 
+The checked-in `requirements.txt` is only the lightweight base layer for the local app and tests.
+
+For the full runtime and experiments, you will also need some or all of:
+
+- `torch` for the BiLSTM classifier and training scripts
+- `fasttext-wheel` for the optional pretrained FastText intent runs
+- `mlx-lm[train]` for local LoRA training on Apple Silicon
+- a local `ollama` server for micro-state inference, compliance judging, and response generation
+
+Recommended additions:
+
+```bash
+.venv/bin/python -m pip install "torch>=2.0.0"
+.venv/bin/python -m pip install fasttext-wheel
+.venv/bin/python -m pip install "mlx-lm[train]"
+```
+
+### 2. Local Ollama Models
+
+The runtime defaults assume local Ollama access at `http://localhost:11434`.
+
+The main code references:
+
+- `qwen2.5:7b-instruct-q4_0` for generation/judging
+- `qwen3-embedding:4b` for embeddings
+
+You should have equivalent Ollama models available before running the full end-to-end agent path.
+
+### 3. Runtime Data
+
+The local runtime creates and uses:
+
+- `data/conversation_agent.sqlite3`
+
+This database stores conversation state, turns, audit events, traces, model versions, compliance examples, and demo borrower profiles.
+
+## Running The Codebase
+
+### Localhost App
 The checked-in `requirements.txt` is only the lightweight base layer for the local app and tests.
 
 For the full runtime and experiments, you will also need some or all of:
@@ -323,9 +366,23 @@ This database stores conversation state, turns, audit events, traces, model vers
 ```
 
 Then open:
+Then open:
 
 - `http://127.0.0.1:8000`
+- `http://127.0.0.1:8000`
 
+The UI exposes:
+
+- a chat surface for borrower/agent turns
+- a sidebar with searchable conversation history, state badges, last-message previews, and new-chat creation
+- execution-flow history
+- trace-step details
+- evaluation-style history and violations
+- model versions and model-update history
+
+### API Endpoints
+
+- `GET /`
 The UI exposes:
 
 - a chat surface for borrower/agent turns
@@ -342,9 +399,24 @@ The UI exposes:
 - `GET /api/conversations`
 - `GET /api/conversations/history`
 - `GET /api/state?conversation_id=<id>`
+- `GET /api/conversations/history`
+- `GET /api/state?conversation_id=<id>`
 - `POST /api/chat`
 - `POST /api/reset`
 
+### Tests
+
+```bash
+.venv/bin/python -m pytest
+```
+
+The current suite covers deterministic state logic, persistence/audit, compliance, policy, NLP inference helpers, orchestrator integration, Ollama client behavior, micro-state math, and response-regeneration guardrails.
+
+## How To Use This Repository
+
+### For Product / Runtime Work
+
+Start in these files:
 ### Tests
 
 ```bash
@@ -552,13 +624,13 @@ Takeaway:
 - `experiments/scripts/train_compliance_projection_head.py`: compliance projection-head training
 - `experiments/scripts/train_qwen25_mlx_lora.py`: Qwen LoRA training
 
-## Suggested Next Documentation Iterations
+## Improvement Iterations for the Agent
 
-This is intentionally a first draft. The next useful improvements would be:
+Due to the size and complexity of the problem as well as the time constraint for submissions, this is an intentional yet functional first iteration. This setup can be improved in the following ways which would contribute meaningfully towards natural conversaiton flow:
 
 - continual embedding set improvement by using real-life examples in a max-information-gain setting
 - controlled fine-tuning of the Agent and Judge to better represent real-life scenarios
-- continual learning framework for the Agent and Judge
-- negotiation and settlement SOPs for the agent to use for managing micro-states better
+- continual learning framework for the Agent and Judge post deployment
+- negotiation and settlement SOPs for the agent to use for managing negotiation micro-states better
 - contrastive learning setup to separate negotiation micro-states from the full-payment state
 - improved state-transition constraints for more natural conversation flow
