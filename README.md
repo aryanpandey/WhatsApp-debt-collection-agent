@@ -1,51 +1,463 @@
-# WhatsApp Debt Collection Agent (Localhost Simulator)
+# WhatsApp Debt Collection Agent
 
-This repo now includes a full localhost web app so you can test the agent without connecting to WhatsApp.
+This repository contains a locally runnable WhatsApp debt-collection agent simulator, backed by a real multi-stage orchestration pipeline and a separate experimentation track for model, policy, and compliance research.
 
-## What you get
+At a high level, the system combines:
 
-- Chat tab for borrower ↔ agent messages
-- Observability tab with:
-  - execution flow history
-  - trace steps per turn
-  - eval metrics and turn-level violations
-  - model versions and model update log
+- a hard spec-state machine for legal progression guardrails,
+- probabilistic borrower micro-state inference,
+- layered compliance detection,
+- policy-driven messaging strategy selection,
+- SQLite-backed persistence, tracing, and model registry logging,
+- a FastAPI localhost UI for end-to-end testing and observability.
+
+It is best read as two connected codepaths:
+
+1. `src/`: the runtime/orchestration system
+2. `experiments/`: offline training, evaluation, and model-development work
+
+## Current Status
+
+What is implemented today:
+
+- end-to-end borrower-message orchestration through classification, micro-state inference, compliance, policy, action selection, and response generation
+- durable SQLite storage for state, turns, audit events, traces, model versions, and demo borrower profiles
+- a localhost chat + observability UI
+- a production-wired BiLSTM borrower intent classifier loaded from checked-in artifacts
+- experiment pipelines for BiLSTM intent training, compliance embedding projection, micro-state threshold scoring, and Qwen2.5 LoRA fine-tuning
+
+What is still mostly contract/scaffolding:
+
+- external transport/integration clients under `src/integrations/` such as WhatsApp, CRM, payment, and ZCM
+- evaluator/analytics/learning interfaces under `src/eval/`, `src/analytics/`, and `src/learning/`
+- environment/config loading under `src/config/config_loader.py`
+
+As of this draft, the checked-in test suite passes:
+
+- `88 passed in 5.81s`
+
+## Architecture
+
+### High-Level Design
+
+```text
+Borrower Message / Local UI
+        |
+        v
+ConversationOrchestrator
+        |
+        +--> State Store / Conversation Store / Audit Log / Trace Store
+        |
+        +--> ClassificationEngine
+        |      BiLSTM borrower-intent classifier
+        |
+        +--> MicroStateEngine
+        |      Qwen/Ollama JSON inference + temporal smoothing
+        |
+        +--> ComplianceEngine
+        |      Rule layer + embedding similarity + LLM judge
+        |
+        +--> PolicyEngine
+        |      spec-state + thresholds + strategy selection
+        |
+        +--> ActionEngine
+        |      transition-to-action mapping
+        |
+        +--> ResponseGenerator
+               strategy-aware LLM response + compliance repair
+```
+
+### Turn Lifecycle
+
+For each inbound borrower message, the orchestrator in [`src/orchestrator/conversation_orchestrator.py`](src/orchestrator/conversation_orchestrator.py):
+
+1. loads current spec state, execution state, recent turns, and prior micro-state
+2. enforces terminal-state and verification shortcuts
+3. classifies borrower intent
+4. infers the borrower's probabilistic negotiation micro-state
+5. runs layered compliance checks
+6. selects a policy strategy and candidate next state
+7. applies compliance escalation override when required
+8. maps the transition to an operational action, if any
+9. generates the outbound response
+10. persists the turn, transition, audit events, and execution trace
+
+## Main Components
+
+### 1. Orchestration
+
+- [`src/orchestrator/conversation_orchestrator.py`](src/orchestrator/conversation_orchestrator.py) is the center of the runtime.
+- It creates the first outbound message for a new conversation, processes borrower turns, processes system events, and writes trace steps for each stage.
+- Terminal states (`escalated`, `dormant`) bypass LLM work and return canned responses.
+
+### 2. State Machine And Guardrails
+
+- [`src/state/spec_states.py`](src/state/spec_states.py) defines the hard conversation states:
+  `new -> message_received -> verification -> intent_asked -> settlement_explained -> amount_pending -> amount_sent -> date_amount_asked -> payment_confirmed`
+  plus `escalated` and `dormant`.
+- [`src/state/transition_rules.py`](src/state/transition_rules.py) maps borrower/system signals to candidate transitions.
+- [`src/state/amount_rules.py`](src/state/amount_rules.py) enforces POS/TOS/floor invariants and settlement amount bounds.
+- [`src/state/timing_rules.py`](src/state/timing_rules.py) contains quiet-hours, follow-up spacing, and dormancy logic.
+
+### 3. NLP Layer
+
+- [`src/nlp/classification_engine.py`](src/nlp/classification_engine.py) uses the checked-in BiLSTM classifier artifacts from `experiments/outputs/bilstm_intent/`.
+- [`src/nlp/bilstm_classifier.py`](src/nlp/bilstm_classifier.py) performs sliding-window inference over recent interleaved agent/borrower turns.
+- [`src/nlp/micro_state_engine.py`](src/nlp/micro_state_engine.py) prompts a local Ollama-hosted Qwen model to emit JSON probability distributions for ATP, WTP, trust, cooperation, urgency, and phase.
+- [`src/nlp/response_generator.py`](src/nlp/response_generator.py) builds strategy-aware prompts and can regenerate a draft when the response reviewer detects a compliance mismatch.
+- [`src/nlp/prompt_builder.py`](src/nlp/prompt_builder.py) contains the main prompt scaffolding for response generation.
+
+### 4. Probabilistic Borrower Micro-State
+
+- [`src/state/micro_states.py`](src/state/micro_states.py) defines the belief-state representation.
+- Each turn stores probabilities rather than a single hard label.
+- The policy layer then thresholds those distributions for decisions such as:
+  - settlement readiness
+  - refusal/escalation risk
+  - hardship/empathy routing
+  - trust repair
+  - commitment readiness
+
+### 5. Compliance Layer
+
+- [`src/compliance/rule_layer.py`](src/compliance/rule_layer.py) catches deterministic DNC, legal-threat, abuse, and hardship phrases.
+- [`src/compliance/embedding_layer.py`](src/compliance/embedding_layer.py) scores semantic similarity against reviewed compliance examples stored in SQLite.
+- [`src/compliance/llm_judge.py`](src/compliance/llm_judge.py) adjudicates borderline cases with a Qwen judge prompt.
+- [`src/compliance/compliance_engine.py`](src/compliance/compliance_engine.py) combines all three and can force immediate escalation.
+
+### 6. Policy And Actions
+
+- [`src/policy/policy_engine.py`](src/policy/policy_engine.py) converts state + classification + micro-state into a named strategy and candidate next state.
+- Strategies are defined in [`src/policy/strategy_catalog.py`](src/policy/strategy_catalog.py).
+- [`src/actions/action_engine.py`](src/actions/action_engine.py) maps state transitions to operational actions such as requesting a settlement amount, sending an approved amount, confirming payment, or escalating.
+
+### 7. Persistence And Observability
+
+SQLite is the default backing store for the local runtime.
+
+- [`src/memory/sqlite_state_store.py`](src/memory/sqlite_state_store.py): current spec state, execution state, and micro-state
+- [`src/memory/sqlite_conversation_store.py`](src/memory/sqlite_conversation_store.py): normalized turn history
+- [`src/memory/sqlite_event_log_store.py`](src/memory/sqlite_event_log_store.py): immutable audit events
+- [`src/memory/sqlite_trace_store.py`](src/memory/sqlite_trace_store.py): per-turn execution traces and trace steps
+- [`src/memory/sqlite_model_registry.py`](src/memory/sqlite_model_registry.py): active component versions and model-update history
+- [`src/memory/sqlite_vector_store.py`](src/memory/sqlite_vector_store.py): reviewed compliance examples and embeddings
+- [`src/memory/sqlite_schema.py`](src/memory/sqlite_schema.py): schema bootstrap and migrations
+
+### 8. Localhost Runtime
+
+- [`src/local_runtime/orchestrator_runtime.py`](src/local_runtime/orchestrator_runtime.py) wires the real orchestrator into a local demo runtime.
+- [`src/local_runtime/demo_profiles.py`](src/local_runtime/demo_profiles.py) seeds four realistic borrower profiles with POS, TOS, DPD, settlement floor, language, and Aadhaar-last-4 metadata.
+- [`src/local_runtime/web_app.py`](src/local_runtime/web_app.py) exposes a FastAPI app and API endpoints.
+- `run_localhost.py` launches the UI.
+
+## Repository Layout
+
+```text
+src/
+  actions/        Transition -> action mapping
+  analytics/      Analytics contracts
+  api/            Transport/controller contracts
+  compliance/     Rule, embedding, and judge compliance layers
+  config/         App config contracts
+  domain/         Shared dataclasses
+  eval/           Evaluation contracts
+  integrations/   External service client contracts
+  learning/       RL / reward-model contracts
+  local_runtime/  Localhost app and seeded profiles
+  memory/         SQLite stores and persistence models
+  nlp/            Classification, micro-state, prompts, response generation
+  orchestrator/   Top-level turn orchestration
+  policy/         Policy strategies and threshold logic
+  state/          Hard state machine and rule helpers
+
+experiments/
+  configs/        LoRA/MLX experiment configs
+  datasets/       Labeled datasets and notes
+  outputs/        Saved models, metrics, and exported artifacts
+  scripts/        Training, evaluation, conversion, and scoring utilities
+```
 
 ## Setup
+
+### 1. Python Environment
 
 ```bash
 python3 -m venv .venv
 .venv/bin/python -m pip install -r requirements.txt
 ```
 
-## Run
+The checked-in `requirements.txt` is only the lightweight base layer for the local app and tests.
+
+For the full runtime and experiments, you will also need some or all of:
+
+- `torch` for the BiLSTM classifier and training scripts
+- `fasttext-wheel` for the optional pretrained FastText intent runs
+- `mlx-lm[train]` for local LoRA training on Apple Silicon
+- a local `ollama` server for micro-state inference, compliance judging, and response generation
+
+Recommended additions:
+
+```bash
+.venv/bin/python -m pip install "torch>=2.0.0"
+.venv/bin/python -m pip install fasttext-wheel
+.venv/bin/python -m pip install "mlx-lm[train]"
+```
+
+### 2. Local Ollama Models
+
+The runtime defaults assume local Ollama access at `http://localhost:11434`.
+
+The main code references:
+
+- `qwen2.5:7b-instruct-q4_0` for generation/judging
+- `qwen3-embedding:4b` for embeddings
+
+You should have equivalent Ollama models available before running the full end-to-end agent path.
+
+### 3. Runtime Data
+
+The local runtime creates and uses:
+
+- `data/conversation_agent.sqlite3`
+
+This database stores conversation state, turns, audit events, traces, model versions, compliance examples, and demo borrower profiles.
+
+## Running The Codebase
+
+### Localhost App
 
 ```bash
 .venv/bin/python run_localhost.py
 ```
 
-Open:
+Then open:
 
-`http://127.0.0.1:8000`
+- `http://127.0.0.1:8000`
 
-## Test
+The UI exposes:
+
+- a chat surface for borrower/agent turns
+- execution-flow history
+- trace-step details
+- evaluation-style history and violations
+- model versions and model-update history
+
+### API Endpoints
+
+- `GET /`
+- `GET /api/health`
+- `GET /api/conversations`
+- `GET /api/state?conversation_id=<id>`
+- `POST /api/chat`
+- `POST /api/reset`
+
+### Tests
 
 ```bash
 .venv/bin/python -m pytest
 ```
 
-## API endpoints
+The current suite covers deterministic state logic, persistence/audit, compliance, policy, NLP inference helpers, orchestrator integration, Ollama client behavior, micro-state math, and response-regeneration guardrails.
 
-- `GET /api/health`
-- `GET /api/conversations`
-- `GET /api/state?conversation_id=local-demo`
-- `POST /api/chat`
-- `POST /api/reset`
+## How To Use This Repository
 
-## Key implementation files
+### For Product / Runtime Work
 
-- [`src/local_runtime/web_app.py`](src/local_runtime/web_app.py)
-- [`src/local_runtime/simulator.py`](src/local_runtime/simulator.py)
-- [`src/local_runtime/ui/index.html`](src/local_runtime/ui/index.html)
-- [`src/local_runtime/ui/app.js`](src/local_runtime/ui/app.js)
-- [`run_localhost.py`](run_localhost.py)
+Start in these files:
+
+- [`src/local_runtime/orchestrator_runtime.py`](src/local_runtime/orchestrator_runtime.py)
+- [`src/orchestrator/conversation_orchestrator.py`](src/orchestrator/conversation_orchestrator.py)
+- [`src/policy/policy_engine.py`](src/policy/policy_engine.py)
+- [`src/compliance/compliance_engine.py`](src/compliance/compliance_engine.py)
+- [`src/nlp/response_generator.py`](src/nlp/response_generator.py)
+
+Use the localhost UI when you want to inspect state transitions and traces without integrating a real WhatsApp transport.
+
+### For Model / Experiment Work
+
+Start in:
+
+- [`experiments/README.md`](experiments/README.md)
+- [`experiments/fine_tuning/README.md`](experiments/fine_tuning/README.md)
+- [`experiments/bilstm_intent/README.md`](experiments/bilstm_intent/README.md)
+- [`experiments/datasets/README.md`](experiments/datasets/README.md)
+
+The scripts in `experiments/scripts/` are the authoritative entrypoints for dataset building, scoring, training, and export.
+
+## Experiments And Results
+
+This repository includes both experiment code and stored outputs. The summaries below are based on checked-in artifacts in `experiments/outputs/`.
+
+### 1. BiLSTM Borrower Intent Classification
+
+Goal:
+
+- replace the LLM-backed borrower intent classification call with a lightweight supervised classifier while preserving the `ClassificationResult` contract
+
+Key artifacts:
+
+- dataset: `experiments/datasets/borrower_intent_bilstm_seed.jsonl`
+- trainer: `experiments/scripts/train_bilstm_intent_classifier.py`
+- runtime integration: [`src/nlp/classification_engine.py`](src/nlp/classification_engine.py)
+- production artifact directory: `experiments/outputs/bilstm_intent/`
+
+Dataset notes:
+
+- 5,583 total rows
+- 5,542 weakly labeled production-derived rows
+- 41 hand-crafted seed rows
+- multilingual coverage across English, Hinglish, and romanized Hindi
+
+#### Full BiLSTM Run
+
+Stored results in `experiments/outputs/bilstm_intent/bilstm_intent_metrics.json` show:
+
+- test accuracy: `0.9420`
+- test macro F1: `0.9267`
+- escalation recall (`refuses`, `disputes`, `hardship`): `0.9881`
+- resolution recall (`wants_settlement`, `wants_closure`): `0.9277`
+- latency: `p50 2.30 ms`, `p95 4.00 ms`
+
+This is the strongest experiment result in the repo and materially outperforms the stored lexical and majority baselines.
+
+#### Smoke Run Without FastText
+
+Stored results in `experiments/outputs/bilstm_intent_smoke/bilstm_intent_metrics.json`:
+
+- test accuracy: `0.7048`
+- test macro F1: `0.7149`
+- escalation recall: `0.9545`
+- latency: `p50 3.45 ms`, `p95 5.71 ms`
+
+This looks like a useful early proof-of-concept, but not a production-quality final model.
+
+#### Smoke Run With FastText
+
+Stored results in `experiments/outputs/bilstm_intent_fasttext_smoke/bilstm_intent_metrics.json`:
+
+- test accuracy: `0.7728`
+- test macro F1: `0.7488`
+- escalation recall: `0.9394`
+- latency: `p50 14.10 ms`, `p95 25.03 ms`
+
+Relative to the random-embedding smoke run, FastText improved overall classification quality but increased inference latency.
+
+#### Takeaway
+
+The BiLSTM path appears to have worked well. The full run cleared the acceptance targets described in `experiments/bilstm_intent/README.md` for macro F1, escalation recall, combined settlement/closure recall, and p95 local CPU latency.
+
+### 2. Compliance Projection Head
+
+Goal:
+
+- learn a projection head over embeddings for semantic compliance detection across `dnc`, `legal_threat`, `abuse`, `severe_hardship`, and `none`
+
+Key artifacts:
+
+- dataset: `experiments/datasets/compliance_projection_head_dataset.jsonl`
+- trainer: `experiments/scripts/train_compliance_projection_head.py`
+- outputs:
+  - `experiments/outputs/compliance_projection_head.json`
+  - `experiments/outputs/compliance_projection_head_metrics.json`
+
+Stored validation results:
+
+- validation accuracy: `0.975`
+- validation macro F1: `0.9750`
+- `none` false-positive rate: `0.0`
+
+Interpretation:
+
+- this experiment looks promising on its small seed dataset
+- the main limitation is scale: the dataset is only 80 rows total, so the result is encouraging but should not be treated as final production evidence
+
+### 3. Micro-State Threshold Scoring
+
+Goal:
+
+- test whether local LLM scoring aligns with the policy thresholds used for borrower micro-state decisions
+
+Key artifacts:
+
+- dataset: `experiments/datasets/micro_state_threshold_dataset.jsonl`
+- scorer: `experiments/scripts/score_micro_state_threshold_dataset.py`
+- output: `experiments/outputs/micro_state_threshold_scores_qwen3.5-4b-q8_0.jsonl`
+
+Dataset notes:
+
+- 144 conversation examples
+- 9 policy parameters
+- English, Hinglish, and romanized Hindi coverage
+- output file stores raw per-conversation scores, not a precomputed summary
+
+Using the checked-in thresholds from [`src/policy/policy_engine.py`](src/policy/policy_engine.py), the raw output suggests:
+
+- strong alignment for `hardship_atp`: `1.000` accuracy in the stored sample
+- strong alignment for `closure_atp` and `low_trust`: `0.938` accuracy each
+- usable but imperfect alignment for `settlement_atp`, `settlement_wtp`, and `refusal_wtp`
+- weak recall for `high_trust`, `hostile_cooperation`, and `willing_commitment`
+
+Important pattern:
+
+- the stored run produced effectively no false positives at the chosen thresholds
+- the main failure mode was false negatives, meaning the model often scored too conservatively on some parameters
+
+Takeaway:
+
+- the micro-state scoring concept is partially validated
+- some thresholds or prompts still need tuning before this path should be treated as fully reliable for trust/commitment-style decisions
+
+### 4. Qwen2.5 7B Agent And Judge Fine-Tuning
+
+Goal:
+
+- fine-tune separate Qwen2.5 7B LoRA adapters for:
+  - the agent path
+  - the judge/evaluator path
+
+Key artifacts:
+
+- configs:
+  - `experiments/configs/qwen2.5_7b_agent_lora.yaml`
+  - `experiments/configs/qwen2.5_7b_judge_lora.yaml`
+- training/export scripts in `experiments/scripts/`
+- output directories:
+  - `experiments/outputs/qwen2.5-7b-agent-debt-v0.1/`
+  - `experiments/outputs/qwen2.5-7b-judge-debt-v0.1/`
+
+What is present in the repo:
+
+- SFT datasets
+- MLX adapter checkpoints
+- merged model artifacts
+- Ollama export artifacts
+
+What is not currently checked in:
+
+- a final summarized evaluation report for agent vs baseline
+- a final summarized evaluation report for judge vs baseline
+
+Takeaway:
+
+- the fine-tuning pipeline appears to have been executed through training and export
+- the repository does not currently include final evaluation metrics comparable to the BiLSTM and compliance experiments, so this README draft should treat the fine-tuning track as completed infrastructure plus artifacts, but not yet fully documented results
+
+## Main Entry Points
+
+- `run_localhost.py`: launch the local app
+- [`src/local_runtime/web_app.py`](src/local_runtime/web_app.py): FastAPI app
+- [`src/local_runtime/orchestrator_runtime.py`](src/local_runtime/orchestrator_runtime.py): runtime composition root
+- [`src/orchestrator/conversation_orchestrator.py`](src/orchestrator/conversation_orchestrator.py): end-to-end turn processing
+- `experiments/scripts/train_bilstm_intent_classifier.py`: intent model training
+- `experiments/scripts/train_compliance_projection_head.py`: compliance projection-head training
+- `experiments/scripts/train_qwen25_mlx_lora.py`: Qwen LoRA training
+
+## Suggested Next Documentation Iterations
+
+This is intentionally a first draft. The next useful improvements would be:
+
+- add a diagram of the exact spec-state transitions and action edges
+- separate "runtime architecture" from "research architecture" more cleanly
+- document expected Ollama setup commands explicitly
+- add a "what is production-ready vs experimental" table
+- add a dedicated section for the localhost observability schema and screenshots
