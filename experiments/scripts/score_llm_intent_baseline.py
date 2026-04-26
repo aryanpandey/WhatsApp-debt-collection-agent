@@ -20,6 +20,7 @@ DEFAULT_OUTPUT = Path("experiments/outputs/bilstm_intent/llm_baseline_prediction
 DEFAULT_METRICS = Path("experiments/outputs/bilstm_intent/llm_baseline_metrics.json")
 LABELS = [
     "unclear",
+    "clear_response",
     "wants_settlement",
     "wants_closure",
     "refuses",

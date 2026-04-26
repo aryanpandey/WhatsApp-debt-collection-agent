@@ -113,6 +113,7 @@ CREATE TABLE IF NOT EXISTS demo_borrower_profiles (
     tos REAL,
     settlement_floor REAL,
     registered_mobile_last4 TEXT,
+    aadhaar_last4 TEXT,
     metadata_json TEXT NOT NULL
 );
 
@@ -121,7 +122,17 @@ ON demo_borrower_profiles (borrower_id);
 """
 
 
+_MIGRATIONS = [
+    "ALTER TABLE demo_borrower_profiles ADD COLUMN aadhaar_last4 TEXT",
+]
+
+
 def initialize_database(connection: sqlite3.Connection) -> None:
     """Create all durable conversation tables if they do not already exist."""
     connection.executescript(SCHEMA_SQL)
+    for stmt in _MIGRATIONS:
+        try:
+            connection.execute(stmt)
+        except sqlite3.OperationalError:
+            pass
     connection.commit()

@@ -107,7 +107,7 @@ def _classification_rows(conversation: dict[str, Any], split: str) -> list[dict[
                 "Task: classify_borrower_intent",
                 f"Spec state context: {metadata.get('spec_state', 'unknown')}",
                 f"Language: {metadata.get('language', 'unknown')}",
-                "Allowed labels: unclear, wants_settlement, wants_closure, refuses, disputes, hardship, asks_time.",
+                "Allowed labels: unclear, clear_response, wants_settlement, wants_closure, refuses, disputes, hardship, asks_time.",
                 "Allowed confidence values: high, medium, low.",
                 f"Borrower message: {item.get('input_text', '')}",
                 "Return only JSON with keys: label, confidence, rationale.",

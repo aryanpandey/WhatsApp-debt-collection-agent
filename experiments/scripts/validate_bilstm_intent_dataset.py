@@ -12,6 +12,7 @@ from typing import Any
 DEFAULT_INPUT = Path("experiments/datasets/borrower_intent_bilstm_seed.jsonl")
 ALLOWED_LABELS = {
     "unclear",
+    "clear_response",
     "wants_settlement",
     "wants_closure",
     "refuses",

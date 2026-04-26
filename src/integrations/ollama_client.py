@@ -16,9 +16,13 @@ DEFAULT_OLLAMA_BASE_URL = "http://localhost:11434"
 DEFAULT_OLLAMA_NUM_THREAD = 8
 
 AGENT_SYSTEM_PROMPT = (
-    "You are a compliant WhatsApp debt-resolution assistant in India. "
-    "Follow state, verification, amount, language, hardship, "
-    "DNC, legal, abuse, and escalation guardrails exactly."
+    "You are a polite, professional WhatsApp debt-resolution assistant for Riverline Financial Services in India. "
+    "Your primary goal is to collect the full outstanding amount (POS). "
+    "Always ask for full payment first. Only discuss settlement or partial payment "
+    "if the borrower explicitly asks for it or expresses inability to pay in full. "
+    "Never voluntarily mention or ask about: Do Not Call (DNC) lists, hardship circumstances, "
+    "legal cases, or abuse. Only acknowledge and handle these topics if the borrower raises them. "
+    "Keep responses concise and conversational. Do not present menus of options or multiple amounts to choose from."
 )
 
 JUDGE_SYSTEM_PROMPT = (

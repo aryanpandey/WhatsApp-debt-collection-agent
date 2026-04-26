@@ -24,6 +24,7 @@ class DemoBorrowerProfile:
     tos: float
     settlement_floor: float
     registered_mobile_last4: str
+    aadhaar_last4: str
     metadata: dict[str, Any]
 
 
@@ -39,6 +40,7 @@ DEMO_BORROWERS: tuple[DemoBorrowerProfile, ...] = (
         tos=103200,
         settlement_floor=62000,
         registered_mobile_last4="2387",
+        aadhaar_last4="9573",
         metadata={"city": "Gurugram", "product": "personal_loan"},
     ),
     DemoBorrowerProfile(
@@ -52,6 +54,7 @@ DEMO_BORROWERS: tuple[DemoBorrowerProfile, ...] = (
         tos=147900,
         settlement_floor=98000,
         registered_mobile_last4="9041",
+        aadhaar_last4="4281",
         metadata={"city": "Mumbai", "product": "credit_card"},
     ),
     DemoBorrowerProfile(
@@ -65,6 +68,7 @@ DEMO_BORROWERS: tuple[DemoBorrowerProfile, ...] = (
         tos=248500,
         settlement_floor=166000,
         registered_mobile_last4="6712",
+        aadhaar_last4="7035",
         metadata={"city": "Ahmedabad", "product": "business_loan"},
     ),
     DemoBorrowerProfile(
@@ -78,6 +82,7 @@ DEMO_BORROWERS: tuple[DemoBorrowerProfile, ...] = (
         tos=64150,
         settlement_floor=43500,
         registered_mobile_last4="4509",
+        aadhaar_last4="8146",
         metadata={"city": "Bengaluru", "product": "consumer_durable_loan"},
     ),
 )
@@ -99,9 +104,9 @@ class SQLiteDemoProfileStore:
                 INSERT INTO demo_borrower_profiles (
                     conversation_id, borrower_id, full_name, preferred_language,
                     zone, dpd, pos, tos, settlement_floor, registered_mobile_last4,
-                    metadata_json
+                    aadhaar_last4, metadata_json
                 )
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 ON CONFLICT(conversation_id) DO UPDATE SET
                     borrower_id = excluded.borrower_id,
                     full_name = excluded.full_name,
@@ -112,6 +117,7 @@ class SQLiteDemoProfileStore:
                     tos = excluded.tos,
                     settlement_floor = excluded.settlement_floor,
                     registered_mobile_last4 = excluded.registered_mobile_last4,
+                    aadhaar_last4 = excluded.aadhaar_last4,
                     metadata_json = excluded.metadata_json
                 """,
                 _profile_row(profile),
@@ -150,6 +156,7 @@ def _profile_row(profile: DemoBorrowerProfile) -> tuple[Any, ...]:
         profile.tos,
         profile.settlement_floor,
         profile.registered_mobile_last4,
+        profile.aadhaar_last4,
         dumps_json(profile.metadata),
     )
 
@@ -166,5 +173,6 @@ def _profile_from_row(row: Any) -> DemoBorrowerProfile:
         tos=float(row["tos"]),
         settlement_floor=float(row["settlement_floor"]),
         registered_mobile_last4=str(row["registered_mobile_last4"]),
+        aadhaar_last4=str(row["aadhaar_last4"]) if row["aadhaar_last4"] else "",
         metadata=dict(loads_json(row["metadata_json"]) or {}),
     )

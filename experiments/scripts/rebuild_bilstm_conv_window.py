@@ -22,7 +22,7 @@ PRODUCTION_LOGS = PROJECT_ROOT / "data" / "production_logs.jsonl"
 OUTPUT = PROJECT_ROOT / "experiments" / "datasets" / "borrower_intent_bilstm_seed.jsonl"
 
 LABELS = [
-    "unclear", "wants_settlement", "wants_closure",
+    "unclear", "clear_response", "wants_settlement", "wants_closure",
     "refuses", "disputes", "hardship", "asks_time",
 ]
 

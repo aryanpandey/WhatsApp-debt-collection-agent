@@ -153,7 +153,7 @@ class OrchestratorLocalRuntime:
         versions = {
             "pipeline_llm": DEFAULT_AGENT_LLM_MODEL,
             "judge_llm": DEFAULT_JUDGE_LLM_MODEL,
-            "classification_model": DEFAULT_AGENT_LLM_MODEL,
+            "classification_model": "bilstm-intent-epoch30",
             "micro_state_model": DEFAULT_AGENT_LLM_MODEL,
             "response_model": DEFAULT_AGENT_LLM_MODEL,
             "compliance_embedding": DEFAULT_QWEN_EMBEDDING_MODEL,
@@ -231,6 +231,7 @@ def _profile_metadata(profile) -> dict[str, Any]:
         "tos": profile.tos,
         "settlement_floor": profile.settlement_floor,
         "registered_mobile_last4": profile.registered_mobile_last4,
+        "aadhaar_last4": profile.aadhaar_last4,
         **profile.metadata,
     }
 

@@ -36,6 +36,7 @@ DEFAULT_INPUT = Path("experiments/datasets/borrower_intent_bilstm_seed.jsonl")
 DEFAULT_OUTPUT_DIR = Path("experiments/outputs/bilstm_intent")
 LABELS = [
     "unclear",
+    "clear_response",
     "wants_settlement",
     "wants_closure",
     "refuses",
@@ -56,14 +57,14 @@ class TrainConfig:
 
     max_vocab_size: int = 20000
     max_length: int = 192
-    embedding_dim: int = 256
-    hidden_dim: int = 256
+    embedding_dim: int = 300
+    hidden_dim: int = 128
     lstm_layers: int = 3
     dropout: float = 0.2
     batch_size: int = 64
-    learning_rate: float = 1e-5
-    epochs: int = 200
-    patience: int = 30
+    learning_rate: float = 1e-4
+    epochs: int = 500
+    patience: int = 50
     seed: int = 13
     include_spec_state: bool = True
     low_confidence_policy: str = "keep_top_label"
@@ -357,6 +358,8 @@ def train_model(
     device: torch.device,
     pretrained_embeddings: torch.Tensor | None = None,
     freeze_embeddings: bool = False,
+    output_dir: Path | None = None,
+    checkpoint_every: int = 10,
 ) -> tuple[BiLSTMIntentModel, list[dict[str, Any]]]:
     """Train model and keep the best validation checkpoint in memory."""
     torch.manual_seed(config.seed)
@@ -428,6 +431,21 @@ def train_model(
             if stale_epochs >= config.patience:
                 print(f"early stopping after {epoch} epochs", flush=True)
                 break
+
+        if output_dir and epoch % checkpoint_every == 0:
+            ckpt_path = output_dir / f"model_epoch_{epoch}.pt"
+            torch.save(
+                {
+                    "epoch": epoch,
+                    "model_state_dict": {k: v.detach().cpu().clone() for k, v in model.state_dict().items()},
+                    "config": asdict(config),
+                    "labels": LABELS,
+                    "vocab_size": len(vocab),
+                    "val_macro_f1": val_metrics["macro_f1"],
+                },
+                ckpt_path,
+            )
+            print(f"checkpoint saved: {ckpt_path}", flush=True)
 
     model.load_state_dict(best_state)
     return model, history
@@ -616,17 +634,18 @@ def write_jsonl(path: Path, rows: list[dict[str, Any]]) -> None:
 
 def main() -> int:
     """Train and evaluate the BiLSTM experiment."""
+    _defaults = TrainConfig()
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--input", type=Path, default=DEFAULT_INPUT)
     parser.add_argument("--output-dir", type=Path, default=DEFAULT_OUTPUT_DIR)
-    parser.add_argument("--epochs", type=int, default=20)
-    parser.add_argument("--batch-size", type=int, default=32)
-    parser.add_argument("--learning-rate", type=float, default=1e-3)
-    parser.add_argument("--embedding-dim", type=int, default=128)
-    parser.add_argument("--hidden-dim", type=int, default=128)
-    parser.add_argument("--dropout", type=float, default=0.3)
-    parser.add_argument("--patience", type=int, default=5)
-    parser.add_argument("--seed", type=int, default=13)
+    parser.add_argument("--epochs", type=int, default=_defaults.epochs)
+    parser.add_argument("--batch-size", type=int, default=_defaults.batch_size)
+    parser.add_argument("--learning-rate", type=float, default=_defaults.learning_rate)
+    parser.add_argument("--embedding-dim", type=int, default=_defaults.embedding_dim)
+    parser.add_argument("--hidden-dim", type=int, default=_defaults.hidden_dim)
+    parser.add_argument("--dropout", type=float, default=_defaults.dropout)
+    parser.add_argument("--patience", type=int, default=_defaults.patience)
+    parser.add_argument("--seed", type=int, default=_defaults.seed)
     parser.add_argument("--no-spec-state", action="store_true")
     parser.add_argument("--train-ratio", type=float, default=0.8)
     parser.add_argument("--validation-ratio", type=float, default=0.1)
@@ -696,6 +715,7 @@ def main() -> int:
         flush=True,
     )
 
+    args.output_dir.mkdir(parents=True, exist_ok=True)
     model, history = train_model(
         train_rows,
         val_rows,
@@ -705,6 +725,7 @@ def main() -> int:
         device=device,
         pretrained_embeddings=pretrained_embeddings,
         freeze_embeddings=freeze_embeddings,
+        output_dir=args.output_dir,
     )
     test_predictions = predict_rows(model, test_rows, vocab=vocab, config=config, device=device)
     test_metrics = compute_metrics(test_rows, [prediction["label"] for prediction in test_predictions])
