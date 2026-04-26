@@ -15,13 +15,13 @@ class PolicyThresholds:
     """Probability thresholds for micro-state-conditioned policy decisions."""
 
     settlement_atp: float = 0.50
-    settlement_wtp: float = 0.40
+    settlement_wtp: float = 0.25
     closure_atp: float = 0.55
-    refusal_wtp: float = 0.60
+    refusal_wtp: float = 0.50
     hostile_cooperation: float = 0.50
     hardship_atp: float = 0.45
-    low_trust: float = 0.45
-    willing_commitment: float = 0.40
+    low_trust: float = 0.25
+    willing_commitment: float = 0.25
     high_trust: float = 0.50
 
     def __post_init__(self) -> None:
@@ -53,7 +53,21 @@ class PolicyEngine:
         classification: ClassificationResult | None,
         micro_state: ProbabilisticMicroState | None,
     ) -> PolicyDecision:
-        """Return policy output using probability thresholds from micro-state beliefs."""
+        """Return policy output using probability thresholds from micro-state beliefs.
+
+        Priority order
+        --------------
+        1. Terminal states → canned handoff
+        2. ``disputes`` classification → always escalate (hard signal)
+        3. ``INTENT_ASKED`` consolidated block — handles resolution intent,
+           misclassified ``refuses``, empathy, and discovery in one place so
+           that cooperative borrowers are never prematurely escalated
+        4. ``refuses`` classification outside ``INTENT_ASKED`` → escalate
+        5. Micro-state escalation risk (hostility / refusal probability)
+        6. Early-state routing (NEW / VERIFICATION)
+        7. Empathy / trust-repair guards
+        8. State-specific policies (settlement, amount, commitment …)
+        """
         if self.state_machine.is_terminal_state(current_state):
             return PolicyDecision(
                 strategy=MessageStrategy.ESCALATION_HANDOFF.value,
@@ -61,12 +75,31 @@ class PolicyEngine:
                 policy_notes="terminal_state_no_automated_progression",
             )
 
-        if _is_high_risk_classification(classification) or self._escalation_risk(micro_state):
+        if _classification_label(classification) == "disputes":
             return self._decision(
                 current_state,
                 SpecState.ESCALATED,
                 MessageStrategy.ESCALATION_HANDOFF,
-                "refusal_dispute_or_hostility_risk",
+                "dispute_classification",
+            )
+
+        if current_state == SpecState.INTENT_ASKED:
+            return self._intent_asked_policy(context, current_state, classification, micro_state)
+
+        if _is_high_risk_classification(classification):
+            return self._decision(
+                current_state,
+                SpecState.ESCALATED,
+                MessageStrategy.ESCALATION_HANDOFF,
+                "refusal_or_dispute_classification",
+            )
+
+        if self._escalation_risk(micro_state):
+            return self._decision(
+                current_state,
+                SpecState.ESCALATED,
+                MessageStrategy.ESCALATION_HANDOFF,
+                "micro_state_hostility_or_refusal_risk",
             )
 
         if current_state in {SpecState.NEW, SpecState.MESSAGE_RECEIVED, SpecState.VERIFICATION}:
@@ -88,19 +121,11 @@ class PolicyEngine:
                 "low_trust_probability_requires_trust_repair",
             )
 
-        if current_state == SpecState.INTENT_ASKED:
-            return self._intent_policy(context, current_state, classification, micro_state)
-
         if current_state == SpecState.SETTLEMENT_EXPLAINED:
             return self._settlement_policy(current_state, micro_state)
 
         if current_state == SpecState.AMOUNT_PENDING:
-            return self._decision(
-                current_state,
-                SpecState.AMOUNT_PENDING,
-                MessageStrategy.NEGOTIATION_PUSH,
-                "waiting_for_settlement_amount_action_or_external_response",
-            )
+            return self._amount_pending_policy(current_state, classification, micro_state)
 
         if current_state == SpecState.AMOUNT_SENT:
             return self._amount_sent_policy(current_state, micro_state)
@@ -171,6 +196,48 @@ class PolicyEngine:
             MessageStrategy.VERIFY_IDENTITY,
             "identity_not_verified_hold_verification",
         )
+
+    def _intent_asked_policy(
+        self,
+        context: ConversationContext,
+        current_state: SpecState,
+        classification: ClassificationResult | None,
+        micro_state: ProbabilisticMicroState | None,
+    ) -> PolicyDecision:
+        """Consolidated policy for the INTENT_ASKED state.
+
+        The BiLSTM classifier's ``refuses`` label conflates "refuses full
+        payment but open to settlement" with "refuses all engagement".  To
+        avoid premature escalation of cooperative borrowers, ``refuses``
+        only triggers escalation here when the micro-state *also* shows
+        hostility or refusal.  Otherwise the borrower gets the benefit of
+        the doubt and is routed through the normal intent flow.
+
+        Micro-state escalation risk alone (without a ``refuses``
+        classification) still escalates provided no resolution intent is
+        present — genuinely hostile borrowers are caught even if the
+        classifier returns ``unclear`` or ``None``.
+        """
+        if (
+            _classification_label(classification) == "refuses"
+            and self._escalation_risk(micro_state)
+        ):
+            return self._decision(
+                current_state,
+                SpecState.ESCALATED,
+                MessageStrategy.ESCALATION_HANDOFF,
+                "refuses_classification_corroborated_by_hostile_micro_state",
+            )
+
+        if self._escalation_risk(micro_state) and not _has_resolution_intent(classification):
+            return self._decision(
+                current_state,
+                SpecState.ESCALATED,
+                MessageStrategy.ESCALATION_HANDOFF,
+                "micro_state_hostility_or_refusal_risk",
+            )
+
+        return self._intent_policy(context, current_state, classification, micro_state)
 
     def _intent_policy(
         self,
@@ -247,6 +314,35 @@ class PolicyEngine:
             "options_need_reinforcement_or_clarification",
         )
 
+    def _amount_pending_policy(
+        self,
+        current_state: SpecState,
+        classification: ClassificationResult | None,
+        micro_state: ProbabilisticMicroState | None,
+    ) -> PolicyDecision:
+        """Return policy when settlement amount is pending.
+
+        Checks for borrower closure signals before defaulting to negotiation.
+        A borrower who explicitly asks to end the conversation or says goodbye
+        should be moved to dormant rather than looped indefinitely.
+        """
+        label = _classification_label(classification)
+
+        if label == "wants_closure" or self._borrower_disengaging(micro_state):
+            return self._decision(
+                current_state,
+                SpecState.DORMANT,
+                MessageStrategy.GRACEFUL_CLOSE,
+                "borrower_requested_conversation_end_after_settlement_agreement",
+            )
+
+        return self._decision(
+            current_state,
+            SpecState.AMOUNT_PENDING,
+            MessageStrategy.NEGOTIATION_PUSH,
+            "waiting_for_settlement_amount_action_or_external_response",
+        )
+
     def _amount_sent_policy(
         self,
         current_state: SpecState,
@@ -305,6 +401,28 @@ class PolicyEngine:
         """Return whether low trust should hold state for trust repair."""
         return bool(micro_state and self._prob(micro_state, "trust", "low") >= self.thresholds.low_trust)
 
+    def _borrower_disengaging(self, micro_state: ProbabilisticMicroState | None) -> bool:
+        """Return whether micro-state signals the borrower wants to end the conversation.
+
+        Detects cooperative-but-disengaging borrowers: not hostile/refusing (they
+        already agreed to pay) but signaling they want to stop chatting. Typical
+        pattern: hesitant WTP + non-hostile cooperation + negotiation phase past
+        discovery.
+        """
+        if micro_state is None:
+            return False
+        hesitant = self._prob(micro_state, "wtp", "hesitant")
+        willing = self._prob(micro_state, "wtp", "willing")
+        hostile = self._prob(micro_state, "cooperation", "hostile")
+        commitment_phase = self._prob(micro_state, "phase", "commitment")
+        negotiation_phase = self._prob(micro_state, "phase", "negotiation")
+        return (
+            hesitant >= 0.40
+            and willing < 0.25
+            and hostile < 0.30
+            and (commitment_phase + negotiation_phase) >= 0.40
+        )
+
     @staticmethod
     def _prob(micro_state: ProbabilisticMicroState, dimension: str, label: str) -> float:
         """Read a micro-state probability."""
@@ -314,6 +432,16 @@ class PolicyEngine:
 def _classification_label(classification: ClassificationResult | None) -> str | None:
     """Return normalized classification label."""
     return classification.label if classification else None
+
+
+def _has_resolution_intent(classification: ClassificationResult | None) -> bool:
+    """Return whether the classifier detected explicit settlement, closure, or hardship intent.
+
+    These labels indicate a cooperative borrower who wants to resolve the debt
+    through negotiation. They must be routed to the intent policy before
+    micro-state guards (escalation risk, empathy) can block them.
+    """
+    return _classification_label(classification) in {"wants_settlement", "wants_closure", "hardship"}
 
 
 def _is_high_risk_classification(classification: ClassificationResult | None) -> bool:

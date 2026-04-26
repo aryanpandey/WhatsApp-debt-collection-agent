@@ -65,9 +65,11 @@ class ComplianceEngine:
             reasons.append(f"semantic_{dominant_category}")
         elif dominant_score >= self.thresholds.judge_min:
             judge_decision = self.judge.judge(text, scores)
-            if judge_decision.verdict in {"violation", "unclear"}:
+            if judge_decision.verdict == "violation":
                 semantic_violation = True
-                reasons.append(f"judge_{judge_decision.verdict}_{dominant_category}")
+                reasons.append(f"judge_violation_{dominant_category}")
+            elif judge_decision.verdict == "unclear":
+                reasons.append(f"judge_unclear_{dominant_category}")
         elif dominant_score >= self.thresholds.ignore_min:
             reasons.append(f"semantic_low_signal_{dominant_category}")
 

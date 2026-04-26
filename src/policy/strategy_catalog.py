@@ -16,4 +16,5 @@ class MessageStrategy(str, Enum):
     COMMITMENT_LOCK = "commitment_lock"
     ESCALATION_HANDOFF = "escalation_handoff"
     FOLLOWUP_REMINDER = "followup_reminder"
+    GRACEFUL_CLOSE = "graceful_close"
 

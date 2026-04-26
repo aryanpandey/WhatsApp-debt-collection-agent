@@ -15,11 +15,11 @@ _STRATEGY_INSTRUCTIONS: dict[str, str] = {
         "Do not share any account details, amounts, or debt information until verification is complete."
     ),
     "full_payment_request": (
-        "Identity is verified. Inform the borrower of their total outstanding amount (POS) and "
+        "Identity is verified. Inform the borrower of their total outstanding amount (TOS) and "
         "request full payment. Be clear and direct but polite. "
         "Do NOT mention settlement options, partial payment, or discounts. "
         "Do NOT present multiple amounts or options to choose from. "
-        "Simply state the outstanding amount and ask how they would like to proceed with payment."
+        "Simply state the total outstanding amount (TOS) and ask how they would like to proceed with payment."
     ),
     "discovery_probing": (
         "Gather information about the borrower's situation through natural conversation. "
@@ -30,7 +30,8 @@ _STRATEGY_INSTRUCTIONS: dict[str, str] = {
     ),
     "settlement_positioning": (
         "The borrower has expressed interest in settlement or inability to pay in full. "
-        "Now explain the available settlement options based on the TOS (settlement floor). "
+        "Present a settlement option starting at approximately 90% of the TOS (total outstanding amount). "
+        "This is your opening offer — do NOT start at the settlement floor. "
         "Present settlement as an option since the borrower requested it."
     ),
     "negotiation_push": (
@@ -50,7 +51,7 @@ _STRATEGY_INSTRUCTIONS: dict[str, str] = {
         "Lead with genuine empathy — acknowledge their situation briefly and sincerely. "
         "Then let them know that given their circumstances, a reduced settlement amount "
         "is available as an option to help close this matter. "
-        "Present the settlement amount (TOS / settlement floor) as an alternative to the full outstanding balance. "
+        "Start by offering approximately 90% of the TOS as a settlement — do NOT jump to the settlement floor. "
         "Keep the tone supportive, not pressuring. Ask if the reduced amount would work for them."
     ),
     "commitment_lock": (
@@ -67,6 +68,13 @@ _STRATEGY_INSTRUCTIONS: dict[str, str] = {
         "Payment has been confirmed. "
         "Thank the borrower and provide any relevant follow-up information. "
         "Do not push for additional payment."
+    ),
+    "graceful_close": (
+        "The borrower has agreed to a payment plan and now wants to end the conversation. "
+        "Acknowledge their commitment, briefly confirm next steps (e.g. they will receive "
+        "payment details), wish them well, and close the conversation warmly. "
+        "Do NOT push for more information or continue negotiating. "
+        "Do NOT ask further questions. Keep it to 1-2 sentences."
     ),
 }
 
@@ -116,10 +124,12 @@ class PromptBuilder:
             f"Strategy: {strategy}",
             f"Language: {language}",
             f"DPD (days past due): {dpd}",
-            f"POS (total outstanding amount): {pos}",
+            f"TOS (total outstanding amount): {tos}",
         ]
         if strategy in {"settlement_positioning", "negotiation_push", "hardship_settlement"}:
-            lines.append(f"TOS (settlement floor): {tos}")
+            settlement_floor = context.settlement_floor if context.settlement_floor is not None else context.metadata.get("settlement_floor", "unknown")
+            lines.append(f"POS (principal outstanding): {pos}")
+            lines.append(f"Settlement floor (minimum acceptable): {settlement_floor}")
 
         if strategy_instruction:
             lines.append(f"\nStrategy instructions:\n{strategy_instruction}")

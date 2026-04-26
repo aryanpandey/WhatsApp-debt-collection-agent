@@ -80,8 +80,13 @@ def _micro_state_messages(message: BorrowerMessage, context: ConversationContext
             "Required keys: atp, wtp, trust, cooperation, urgency, phase, strong_signal.",
             "ATP labels: can_pay_full, can_pay_partial, cannot_pay, unknown.",
             "WTP labels: willing, hesitant, refusing, unknown.",
+            "  - 'refusing' means the borrower refuses to engage or pay ANY amount at all.",
+            "  - A borrower who cannot pay in full but is open to a settlement or partial "
+            "payment is 'hesitant' or 'willing', NOT 'refusing'.",
             "Trust labels: high, medium, low.",
             "Cooperation labels: cooperative, evasive, hostile.",
+            "  - 'hostile' means aggressive, threatening, or abusive behavior.",
+            "  - A borrower who expresses hardship or asks for alternatives is 'cooperative', NOT 'hostile'.",
             "Urgency labels: high, medium, low.",
             "Phase labels: discovery, alignment, negotiation, commitment.",
             f"Spec state: {context.spec_state}",

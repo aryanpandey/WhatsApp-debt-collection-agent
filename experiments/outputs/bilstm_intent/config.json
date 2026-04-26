@@ -1,0 +1,15 @@
+{
+  "batch_size": 32,
+  "dropout": 0.3,
+  "embedding_dim": 128,
+  "epochs": 200,
+  "hidden_dim": 128,
+  "include_spec_state": true,
+  "learning_rate": 0.001,
+  "low_confidence_policy": "keep_top_label",
+  "lstm_layers": 3,
+  "max_length": 96,
+  "max_vocab_size": 20000,
+  "patience": 30,
+  "seed": 13
+}

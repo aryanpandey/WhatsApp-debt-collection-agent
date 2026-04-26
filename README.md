@@ -16,14 +16,48 @@ It is best read as two connected codepaths:
 1. `src/`: the runtime/orchestration system
 2. `experiments/`: offline training, evaluation, and model-development work
 
+## System Overview
+
+```text
+Borrower Message / Local UI
+        |
+        v
+ConversationOrchestrator
+        |
+        +--> State Store / Conversation Store / Audit Log / Trace Store
+        |
+        +--> ClassificationEngine
+        |      BiLSTM borrower-intent classifier
+        |
+        +--> MicroStateEngine
+        |      Qwen/Ollama JSON inference + temporal smoothing
+        |
+        +--> ComplianceEngine
+        |      Rule layer + embedding similarity + LLM judge
+        |
+        +--> PolicyEngine
+        |      spec-state + thresholds + strategy selection
+        |
+        +--> ActionEngine
+        |      transition-to-action mapping
+        |
+        +--> ResponseGenerator
+               strategy-aware LLM response + compliance repair
+        |
+        v
+Persisted Turn + Trace + Outbound Reply
+```
+
 ## Current Status
 
 What is implemented today:
 
 - end-to-end borrower-message orchestration through classification, micro-state inference, compliance, policy, action selection, and response generation
 - durable SQLite storage for state, turns, audit events, traces, model versions, and demo borrower profiles
-- a localhost chat + observability UI
-- a production-wired BiLSTM borrower intent classifier loaded from checked-in artifacts
+- a localhost chat + observability UI with a conversation sidebar, searchable history, and new-chat creation
+- seeded borrower profiles plus synthetic profile generation for arbitrary new conversation IDs
+- a production-wired BiLSTM borrower intent classifier loaded from checked-in epoch-150 artifacts
+- policy routing for graceful close / dormant handling when a borrower disengages after agreeing to a settlement path
 - experiment pipelines for BiLSTM intent training, compliance embedding projection, micro-state threshold scoring, and Qwen2.5 LoRA fine-tuning
 
 What is still mostly contract/scaffolding:
@@ -34,7 +68,7 @@ What is still mostly contract/scaffolding:
 
 As of this draft, the checked-in test suite passes:
 
-- `88 passed in 5.81s`
+- `98 passed in 1.35s`
 
 ## Architecture
 
@@ -79,7 +113,7 @@ For each inbound borrower message, the orchestrator in [`src/orchestrator/conver
 6. selects a policy strategy and candidate next state
 7. applies compliance escalation override when required
 8. maps the transition to an operational action, if any
-9. generates the outbound response
+9. generates the outbound response using the last 6 persisted turns plus the current borrower message as prompt context
 10. persists the turn, transition, audit events, and execution trace
 
 ## Main Components
@@ -101,10 +135,10 @@ For each inbound borrower message, the orchestrator in [`src/orchestrator/conver
 
 ### 3. NLP Layer
 
-- [`src/nlp/classification_engine.py`](src/nlp/classification_engine.py) uses the checked-in BiLSTM classifier artifacts from `experiments/outputs/bilstm_intent/`.
+- [`src/nlp/classification_engine.py`](src/nlp/classification_engine.py) uses the checked-in BiLSTM classifier artifacts from `experiments/outputs/bilstm_intent/`, currently defaulting to `model_epoch_150.pt`.
 - [`src/nlp/bilstm_classifier.py`](src/nlp/bilstm_classifier.py) performs sliding-window inference over recent interleaved agent/borrower turns.
-- [`src/nlp/micro_state_engine.py`](src/nlp/micro_state_engine.py) prompts a local Ollama-hosted Qwen model to emit JSON probability distributions for ATP, WTP, trust, cooperation, urgency, and phase.
-- [`src/nlp/response_generator.py`](src/nlp/response_generator.py) builds strategy-aware prompts and can regenerate a draft when the response reviewer detects a compliance mismatch.
+- [`src/nlp/micro_state_engine.py`](src/nlp/micro_state_engine.py) prompts a local Ollama-hosted Qwen model to emit JSON probability distributions for ATP, WTP, trust, cooperation, urgency, and phase, with extra prompt guidance to avoid mislabeling hardship as hostility or settlement openness as refusal.
+- [`src/nlp/response_generator.py`](src/nlp/response_generator.py) builds strategy-aware prompts from recent conversation context and can regenerate a draft when the response reviewer detects a compliance mismatch.
 - [`src/nlp/prompt_builder.py`](src/nlp/prompt_builder.py) contains the main prompt scaffolding for response generation.
 
 ### 4. Probabilistic Borrower Micro-State
@@ -128,6 +162,9 @@ For each inbound borrower message, the orchestrator in [`src/orchestrator/conver
 ### 6. Policy And Actions
 
 - [`src/policy/policy_engine.py`](src/policy/policy_engine.py) converts state + classification + micro-state into a named strategy and candidate next state.
+- Explicit settlement / closure / hardship classifications are routed through the intent policy before micro-state escalation heuristics can block them.
+- `amount_pending` now has a graceful-close path that moves disengaging borrowers to `dormant` instead of looping indefinitely.
+- The checked-in runtime thresholds are currently `settlement_wtp=0.25`, `refusal_wtp=0.50`, `low_trust=0.25`, `willing_commitment=0.25`, with `hardship_atp=0.45`, `hostile_cooperation=0.50`, and `high_trust=0.50` unchanged.
 - Strategies are defined in [`src/policy/strategy_catalog.py`](src/policy/strategy_catalog.py).
 - [`src/actions/action_engine.py`](src/actions/action_engine.py) maps state transitions to operational actions such as requesting a settlement amount, sending an approved amount, confirming payment, or escalating.
 
@@ -145,9 +182,9 @@ SQLite is the default backing store for the local runtime.
 
 ### 8. Localhost Runtime
 
-- [`src/local_runtime/orchestrator_runtime.py`](src/local_runtime/orchestrator_runtime.py) wires the real orchestrator into a local demo runtime.
-- [`src/local_runtime/demo_profiles.py`](src/local_runtime/demo_profiles.py) seeds four realistic borrower profiles with POS, TOS, DPD, settlement floor, language, and Aadhaar-last-4 metadata.
-- [`src/local_runtime/web_app.py`](src/local_runtime/web_app.py) exposes a FastAPI app and API endpoints.
+- [`src/local_runtime/orchestrator_runtime.py`](src/local_runtime/orchestrator_runtime.py) wires the real orchestrator into a local demo runtime and auto-creates a synthetic borrower profile when a new conversation ID is opened.
+- [`src/local_runtime/demo_profiles.py`](src/local_runtime/demo_profiles.py) seeds four realistic borrower profiles with POS, TOS, DPD, settlement floor, language, and Aadhaar-last-4 metadata, and can generate additional synthetic profiles. Newly generated profiles currently use Aadhaar last-4 `9573`.
+- [`src/local_runtime/web_app.py`](src/local_runtime/web_app.py) exposes a FastAPI app and API endpoints, including a conversation-history endpoint used by the sidebar UI.
 - `run_localhost.py` launches the UI.
 
 ## Repository Layout
@@ -237,6 +274,7 @@ Then open:
 The UI exposes:
 
 - a chat surface for borrower/agent turns
+- a sidebar with searchable conversation history, state badges, last-message previews, and new-chat creation
 - execution-flow history
 - trace-step details
 - evaluation-style history and violations
@@ -247,6 +285,7 @@ The UI exposes:
 - `GET /`
 - `GET /api/health`
 - `GET /api/conversations`
+- `GET /api/conversations/history`
 - `GET /api/state?conversation_id=<id>`
 - `POST /api/chat`
 - `POST /api/reset`
@@ -406,6 +445,12 @@ Takeaway:
 
 - the micro-state scoring concept is partially validated
 - some thresholds or prompts still need tuning before this path should be treated as fully reliable for trust/commitment-style decisions
+- the runtime thresholds have since been revised in response to this stored run:
+  `settlement_wtp` moved from `0.40` to `0.25`,
+  `refusal_wtp` from `0.60` to `0.50`,
+  `low_trust` from `0.45` to `0.25`,
+  and `willing_commitment` from `0.40` to `0.25`
+- `hardship_atp`, `hostile_cooperation`, and `high_trust` were left unchanged because the stored run did not justify more aggressive changes there
 
 ### 4. Qwen2.5 7B Agent And Judge Fine-Tuning
 

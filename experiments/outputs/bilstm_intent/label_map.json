@@ -1,0 +1,22 @@
+{
+  "id_to_label": [
+    "unclear",
+    "clear_response",
+    "wants_settlement",
+    "wants_closure",
+    "refuses",
+    "disputes",
+    "hardship",
+    "asks_time"
+  ],
+  "label_to_id": {
+    "asks_time": 7,
+    "clear_response": 1,
+    "disputes": 5,
+    "hardship": 6,
+    "refuses": 4,
+    "unclear": 0,
+    "wants_closure": 3,
+    "wants_settlement": 2
+  }
+}

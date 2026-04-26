@@ -13,7 +13,7 @@ from torch import nn
 from torch.nn.utils.rnn import pack_padded_sequence, pad_packed_sequence
 
 _DEFAULT_ARTIFACTS_DIR = Path("experiments/outputs/bilstm_intent")
-_DEFAULT_CHECKPOINT = "model_epoch_30.pt"
+_DEFAULT_CHECKPOINT = "model_epoch_150.pt"
 _TOKEN_RE = re.compile(r"[\w']+", flags=re.UNICODE)
 _PAD_IDX = 0
 _WINDOW_SIZE = 6

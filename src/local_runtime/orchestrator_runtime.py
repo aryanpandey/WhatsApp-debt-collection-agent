@@ -21,6 +21,7 @@ from src.integrations.ollama_client import (
 from src.local_runtime.demo_profiles import (
     DEFAULT_DEMO_CONVERSATION_ID,
     SQLiteDemoProfileStore,
+    generate_random_profile,
 )
 from src.memory.sqlite_conversation_store import SQLiteConversationStore
 from src.memory.sqlite_event_log_store import SQLiteEventLogStore
@@ -90,6 +91,42 @@ class OrchestratorLocalRuntime:
         ids.add(DEFAULT_DEMO_CONVERSATION_ID)
         return sorted(ids)
 
+    def list_conversation_summaries(self) -> list[dict[str, Any]]:
+        """Return summaries for all conversations, ordered by most recent activity."""
+        summaries: list[dict[str, Any]] = []
+        for cid in self.list_conversations():
+            turns = self.conversation_store.get_full_conversation(cid)
+            profile = self.profile_store.get(cid)
+            spec_state = self.state_store.get_spec_state(cid).value
+            execution_state = self.state_store.get_execution_state(cid).value
+
+            last_message_text = ""
+            last_message_role = ""
+            last_activity = ""
+            if turns:
+                last_turn = turns[-1]
+                last_activity = last_turn.timestamp.isoformat()
+                if last_turn.outbound_message:
+                    last_message_text = last_turn.outbound_message
+                    last_message_role = "agent"
+                elif last_turn.inbound_payload.get("text"):
+                    last_message_text = last_turn.inbound_payload["text"]
+                    last_message_role = "user"
+
+            summaries.append({
+                "conversation_id": cid,
+                "borrower_name": profile.full_name if profile else "-",
+                "spec_state": spec_state,
+                "execution_state": execution_state,
+                "turn_count": len(turns),
+                "last_message": last_message_text[:120],
+                "last_message_role": last_message_role,
+                "last_activity": last_activity,
+            })
+
+        summaries.sort(key=lambda s: s["last_activity"] or "", reverse=True)
+        return summaries
+
     def reset_conversation(self, conversation_id: str) -> dict[str, Any]:
         """Reset durable local state for one conversation."""
         self.state_store.reset(conversation_id)
@@ -153,7 +190,7 @@ class OrchestratorLocalRuntime:
         versions = {
             "pipeline_llm": DEFAULT_AGENT_LLM_MODEL,
             "judge_llm": DEFAULT_JUDGE_LLM_MODEL,
-            "classification_model": "bilstm-intent-epoch30",
+            "classification_model": "bilstm-intent-epoch150",
             "micro_state_model": DEFAULT_AGENT_LLM_MODEL,
             "response_model": DEFAULT_AGENT_LLM_MODEL,
             "compliance_embedding": DEFAULT_QWEN_EMBEDDING_MODEL,
@@ -179,14 +216,22 @@ class OrchestratorLocalRuntime:
             self.vector_store.upsert_example(category, text)
 
     def _ensure_agent_first_message(self, conversation_id: str) -> None:
-        """Start a local conversation with the agent-authored first message."""
+        """Start a local conversation with the agent-authored first message.
+
+        When no profile exists for the conversation_id, a synthetic borrower
+        with randomised debt details is created and persisted so the agent
+        always has realistic financial context to work with.
+        """
         profile = self.profile_store.get(conversation_id)
-        metadata = _profile_metadata(profile) if profile else {}
+        if profile is None:
+            profile = generate_random_profile(conversation_id)
+            self.profile_store.upsert(profile)
+        metadata = _profile_metadata(profile)
         self.orchestrator.ensure_agent_first_message(
             conversation_id=conversation_id,
-            borrower_id=profile.borrower_id if profile else f"borrower-{conversation_id}",
+            borrower_id=profile.borrower_id,
             channel="localhost",
-            borrower_name=profile.full_name if profile else None,
+            borrower_name=profile.full_name,
             metadata=metadata,
         )
 

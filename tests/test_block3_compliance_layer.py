@@ -145,6 +145,76 @@ def test_compliance_judge_boundary_uses_qwen_model_name() -> None:
     assert ComplianceJudge(llm_client=FakeJudgeLLM("violation")).judge("clear", engine_scores(0.8)).verdict == "violation"
 
 
+class _JudgeRangeEmbeddingClient:
+    """Embedding client that produces scores in the judge adjudication range.
+
+    The "hardship" vector [0.3, 0.2, 0.3, 0.4] against the stored
+    severe_hardship example [0.0, 0.0, 0.0, 1.0] gives cosine ≈ 0.65,
+    which falls between judge_min (0.45) and immediate_flag (0.82).
+    """
+
+    def embed(self, text: str) -> list[float]:
+        lowered = text.lower()
+        if "hardship" in lowered or "difficult" in lowered:
+            return [0.3, 0.2, 0.3, 0.4]
+        if "stop" in lowered:
+            return [1.0, 0.0, 0.0, 0.0]
+        if "legal" in lowered:
+            return [0.0, 1.0, 0.0, 0.0]
+        if "harass" in lowered:
+            return [0.0, 0.0, 1.0, 0.0]
+        if "emergency" in lowered or "suicide" in lowered:
+            return [0.0, 0.0, 0.0, 1.0]
+        return [0.25, 0.25, 0.25, 0.25]
+
+
+def test_unclear_judge_verdict_does_not_force_escalation(tmp_path, context: ConversationContext) -> None:
+    """An 'unclear' judge verdict should log the reason but NOT force
+    escalation — only an explicit 'violation' verdict should."""
+    vector_store = SQLiteComplianceVectorStore(tmp_path / "compliance_unclear.sqlite3")
+    embedding_layer = EmbeddingComplianceLayer(vector_store, embedding_client=_JudgeRangeEmbeddingClient())
+    for category, text in {
+        "dnc": "please stop contacting me",
+        "legal_threat": "I will file a legal complaint",
+        "abuse": "do not harass me",
+        "severe_hardship": "suicide emergency",
+    }.items():
+        embedding_layer.add_verified_example(category, text)
+    engine_unclear = ComplianceEngine(
+        rule_layer=RuleLayer(),
+        embedding_layer=embedding_layer,
+        judge=ComplianceJudge(llm_client=FakeJudgeLLM("unclear")),
+    )
+
+    decision = engine_unclear.evaluate("facing financial hardship and difficult times", context)
+
+    assert not decision.requires_escalation
+    assert any("judge_unclear" in r for r in decision.reasons)
+
+
+def test_violation_judge_verdict_forces_escalation(tmp_path, context: ConversationContext) -> None:
+    """An explicit 'violation' judge verdict SHOULD force escalation."""
+    vector_store = SQLiteComplianceVectorStore(tmp_path / "compliance_violation.sqlite3")
+    embedding_layer = EmbeddingComplianceLayer(vector_store, embedding_client=_JudgeRangeEmbeddingClient())
+    for category, text in {
+        "dnc": "please stop contacting me",
+        "legal_threat": "I will file a legal complaint",
+        "abuse": "do not harass me",
+        "severe_hardship": "suicide emergency",
+    }.items():
+        embedding_layer.add_verified_example(category, text)
+    engine_violation = ComplianceEngine(
+        rule_layer=RuleLayer(),
+        embedding_layer=embedding_layer,
+        judge=ComplianceJudge(llm_client=FakeJudgeLLM("violation")),
+    )
+
+    decision = engine_violation.evaluate("facing financial hardship and difficult times", context)
+
+    assert decision.requires_escalation
+    assert any("judge_violation" in r for r in decision.reasons)
+
+
 def test_compliance_thresholds_validate_ordering() -> None:
     with pytest.raises(ValueError):
         ComplianceThresholds(immediate_flag=0.4, judge_min=0.6, ignore_min=0.2)
