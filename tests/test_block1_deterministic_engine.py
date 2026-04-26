@@ -102,6 +102,15 @@ def test_settlement_explained_can_backward_on_unclear_low(
     assert target == SpecState.INTENT_ASKED
 
 
+def test_clear_response_does_not_escalate(transition_resolver: TransitionResolver) -> None:
+    target = transition_resolver.from_borrower_signal(
+        SpecState.INTENT_ASKED,
+        BorrowerClassification.CLEAR_RESPONSE,
+        ConfidenceLevel.HIGH,
+    )
+    assert target == SpecState.INTENT_ASKED
+
+
 def test_terminal_state_remains_terminal_on_borrower_signal(
     transition_resolver: TransitionResolver,
 ) -> None:

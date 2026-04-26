@@ -26,6 +26,7 @@ class BorrowerClassification(str, Enum):
     """Allowed borrower message classifications from the spec."""
 
     UNCLEAR = "unclear"
+    CLEAR_RESPONSE = "clear_response"
     WANTS_SETTLEMENT = "wants_settlement"
     WANTS_CLOSURE = "wants_closure"
     REFUSES = "refuses"
@@ -71,7 +72,7 @@ class SpecStateMachine:
     }
     _TRANSITIONS: Final[dict[SpecState, set[SpecState]]] = {
         SpecState.NEW: {SpecState.MESSAGE_RECEIVED, SpecState.ESCALATED, SpecState.DORMANT},
-        SpecState.MESSAGE_RECEIVED: {SpecState.VERIFICATION, SpecState.ESCALATED, SpecState.DORMANT},
+        SpecState.MESSAGE_RECEIVED: {SpecState.VERIFICATION, SpecState.INTENT_ASKED, SpecState.ESCALATED, SpecState.DORMANT},
         SpecState.VERIFICATION: {SpecState.INTENT_ASKED, SpecState.ESCALATED, SpecState.DORMANT},
         SpecState.INTENT_ASKED: {SpecState.SETTLEMENT_EXPLAINED, SpecState.ESCALATED, SpecState.DORMANT},
         SpecState.SETTLEMENT_EXPLAINED: {

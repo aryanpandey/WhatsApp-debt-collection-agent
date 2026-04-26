@@ -39,6 +39,10 @@ class FakeJudgeLLM:
         """Return configured judge JSON."""
         return f'{{"verdict": "{self.verdict}", "rationale": "fake judge"}}'
 
+    def chat(self, messages: list[dict[str, str]]) -> str:
+        """Return configured judge JSON via chat interface."""
+        return self.generate("")
+
 
 @pytest.fixture
 def context() -> ConversationContext:

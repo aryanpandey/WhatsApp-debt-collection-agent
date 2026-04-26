@@ -45,9 +45,10 @@ def belief(
     )
 
 
-def test_intent_policy_moves_to_settlement_when_probabilities_cross_threshold(
+def test_intent_policy_requests_full_payment_before_settlement(
     context: ConversationContext,
 ) -> None:
+    """Micro-state probabilities alone should NOT trigger settlement; ask for full payment first."""
     decision = PolicyEngine().decide(
         context,
         SpecState.INTENT_ASKED,
@@ -58,9 +59,9 @@ def test_intent_policy_moves_to_settlement_when_probabilities_cross_threshold(
         ),
     )
 
-    assert decision.strategy == MessageStrategy.SETTLEMENT_POSITIONING.value
-    assert decision.candidate_next_spec_state == SpecState.SETTLEMENT_EXPLAINED.value
-    assert decision.policy_notes == "settlement_probability_threshold_met"
+    assert decision.strategy == MessageStrategy.FULL_PAYMENT_REQUEST.value
+    assert decision.candidate_next_spec_state == SpecState.INTENT_ASKED.value
+    assert "full_payment" in decision.policy_notes
 
 
 def test_explicit_settlement_classification_can_move_to_settlement_without_micro_state(
@@ -103,6 +104,22 @@ def test_hardship_probability_holds_state_with_empathy_strategy(
 
     assert decision.strategy == MessageStrategy.EMPATHY_SUPPORT.value
     assert decision.candidate_next_spec_state == SpecState.INTENT_ASKED.value
+
+
+def test_hardship_classification_routes_to_settlement(
+    context: ConversationContext,
+) -> None:
+    """When the classifier labels a message as hardship, the policy should offer settlement."""
+    decision = PolicyEngine().decide(
+        context,
+        SpecState.INTENT_ASKED,
+        classification=ClassificationResult(label="hardship", confidence="high"),
+        micro_state=None,
+    )
+
+    assert decision.strategy == MessageStrategy.HARDSHIP_SETTLEMENT.value
+    assert decision.candidate_next_spec_state == SpecState.SETTLEMENT_EXPLAINED.value
+    assert "hardship" in decision.policy_notes
 
 
 def test_low_trust_holds_state_for_trust_repair(

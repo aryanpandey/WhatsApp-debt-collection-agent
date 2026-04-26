@@ -52,6 +52,7 @@ class ComplianceEngine:
                 legal_threat_detected=rule_flags.legal_threat,
                 abuse_detected=rule_flags.abuse,
                 severe_hardship_detected=rule_flags.severe_hardship,
+                financial_hardship_detected=rule_flags.financial_hardship,
             )
 
         scores = self.embedding_layer.score(text)
@@ -70,6 +71,9 @@ class ComplianceEngine:
         elif dominant_score >= self.thresholds.ignore_min:
             reasons.append(f"semantic_low_signal_{dominant_category}")
 
+        if rule_flags.financial_hardship:
+            reasons.append("financial_hardship")
+
         requires_escalation = rule_flags.critical or semantic_violation
         return ComplianceDecision(
             requires_escalation=requires_escalation,
@@ -80,6 +84,7 @@ class ComplianceEngine:
             abuse_detected=rule_flags.abuse or _semantic_category_hit("abuse", dominant_category, semantic_violation),
             severe_hardship_detected=rule_flags.severe_hardship
             or _semantic_category_hit("severe_hardship", dominant_category, semantic_violation),
+            financial_hardship_detected=rule_flags.financial_hardship,
         )
 
 

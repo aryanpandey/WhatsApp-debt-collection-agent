@@ -64,6 +64,7 @@ class ComplianceDecision:
     legal_threat_detected: bool = False
     abuse_detected: bool = False
     severe_hardship_detected: bool = False
+    financial_hardship_detected: bool = False
 
 
 @dataclass(slots=True)

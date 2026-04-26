@@ -6,7 +6,8 @@ from datetime import UTC, datetime
 
 import pytest
 
-from src.domain.models import BorrowerMessage, ConversationContext
+from src.domain.models import BorrowerMessage, ClassificationResult, ConversationContext
+from src.nlp.bilstm_classifier import BiLSTMIntentClassifier, IntentPrediction, _build_window_text
 from src.nlp.classification_engine import ClassificationEngine
 from src.nlp.language_detector import LanguageDetector
 from src.nlp.micro_state_engine import MicroStateEngine
@@ -24,6 +25,40 @@ class FakeLLMClient:
         """Return configured output and record prompt."""
         self.prompts.append(prompt)
         return self.output
+
+    def chat(self, messages: list[dict[str, str]]) -> str:
+        """Return configured output and record the user message content."""
+        user_content = messages[-1]["content"] if messages else ""
+        self.prompts.append(user_content)
+        return self.output
+
+
+class FakeBiLSTMClassifier:
+    """Fake BiLSTM classifier returning a fixed prediction."""
+
+    def __init__(self, label: str, confidence: str = "high", max_probability: float = 0.92) -> None:
+        self._label = label
+        self._confidence = confidence
+        self._max_probability = max_probability
+        self.calls: list[dict] = []
+
+    def predict(
+        self,
+        text: str,
+        spec_state: str = "",
+        conversation_window: list[dict[str, str]] | None = None,
+    ) -> IntentPrediction:
+        self.calls.append({
+            "text": text,
+            "spec_state": spec_state,
+            "conversation_window": conversation_window,
+        })
+        return IntentPrediction(
+            label=self._label,
+            confidence=self._confidence,
+            max_probability=self._max_probability,
+            probabilities={self._label: self._max_probability},
+        )
 
 
 @pytest.fixture
@@ -61,6 +96,8 @@ def message(text: str) -> BorrowerMessage:
         ("This is not my loan, wrong amount", "disputes"),
         ("I will not pay this", "refuses"),
         ("I need time until next week", "asks_time"),
+        ("Yes, my number ends with 4523", "clear_response"),
+        ("hmm what are you saying", "unclear"),
     ],
 )
 def test_classification_engine_detects_spec_labels(
@@ -68,23 +105,100 @@ def test_classification_engine_detects_spec_labels(
     text: str,
     expected: str,
 ) -> None:
-    llm = FakeLLMClient(
-        f'{{"label": "{expected}", "confidence": "high", "rationale": "model inferred label"}}'
-    )
-    result = ClassificationEngine(llm).classify(message(text), context)
+    fake = FakeBiLSTMClassifier(label=expected)
+    result = ClassificationEngine(fake).classify(message(text), context)
 
     assert result.label == expected
     assert result.confidence == "high"
-    assert "Allowed labels" in llm.prompts[0]
+    assert len(fake.calls) == 1
+    assert fake.calls[0]["text"] == text
+    assert fake.calls[0]["spec_state"] == "intent_asked"
+    # Current message is appended to window by the engine.
+    assert fake.calls[0]["conversation_window"][-1] == {"role": "borrower", "text": text}
 
 
-def test_classification_recovery_detects_verification_like_details(context: ConversationContext) -> None:
-    result = ClassificationEngine(
-        FakeLLMClient('{"label": "unclear", "confidence": "medium", "rationale": "verification detail"}')
-    ).classify_for_recovery(message("My number ends with 4523"), context)
+def test_classification_engine_passes_spec_state(context: ConversationContext) -> None:
+    fake = FakeBiLSTMClassifier(label="unclear")
+    context.spec_state = "settlement_explained"
+    ClassificationEngine(fake).classify(message("ok"), context)
+
+    assert fake.calls[0]["spec_state"] == "settlement_explained"
+
+
+def test_classification_engine_invalid_label_falls_back_to_unclear(context: ConversationContext) -> None:
+    fake = FakeBiLSTMClassifier(label="nonexistent_label")
+    result = ClassificationEngine(fake).classify(message("something"), context)
+    assert result.label == "unclear"
+
+
+def test_classification_recovery_uses_same_path(context: ConversationContext) -> None:
+    fake = FakeBiLSTMClassifier(label="unclear", confidence="medium", max_probability=0.55)
+    result = ClassificationEngine(fake).classify_for_recovery(message("My number ends with 4523"), context)
 
     assert result.label == "unclear"
     assert result.confidence == "medium"
+
+
+def test_classification_engine_rationale_includes_probability(context: ConversationContext) -> None:
+    fake = FakeBiLSTMClassifier(label="wants_settlement", max_probability=0.87)
+    result = ClassificationEngine(fake).classify(message("settle karo"), context)
+    assert "0.87" in result.rationale
+
+
+def test_classification_engine_builds_sliding_window_from_context(context: ConversationContext) -> None:
+    context.metadata["conversation_window"] = [
+        {"role": "agent", "text": "Hi, please verify your number."},
+        {"role": "borrower", "text": "4523"},
+        {"role": "agent", "text": "Thank you. How can we help?"},
+    ]
+    fake = FakeBiLSTMClassifier(label="wants_settlement")
+    ClassificationEngine(fake).classify(message("I want settlement"), context)
+
+    window = fake.calls[0]["conversation_window"]
+    assert len(window) == 4
+    assert window[0] == {"role": "agent", "text": "Hi, please verify your number."}
+    assert window[1] == {"role": "borrower", "text": "4523"}
+    assert window[2] == {"role": "agent", "text": "Thank you. How can we help?"}
+    assert window[3] == {"role": "borrower", "text": "I want settlement"}
+
+
+def test_classification_engine_works_without_conversation_window(context: ConversationContext) -> None:
+    fake = FakeBiLSTMClassifier(label="unclear")
+    result = ClassificationEngine(fake).classify(message("hello"), context)
+
+    assert result.label == "unclear"
+    window = fake.calls[0]["conversation_window"]
+    assert len(window) == 1
+    assert window[0] == {"role": "borrower", "text": "hello"}
+
+
+def test_build_window_text_formats_roles_with_indices() -> None:
+    window = [
+        {"role": "agent", "text": "Hi, please verify."},
+        {"role": "borrower", "text": "4523"},
+        {"role": "agent", "text": "Thank you."},
+        {"role": "borrower", "text": "I want settlement"},
+    ]
+    result = _build_window_text("I want settlement", window)
+    assert result == (
+        "agent_1 Hi, please verify. "
+        "borrower_2 4523 "
+        "agent_3 Thank you. "
+        "borrower_4 I want settlement"
+    )
+
+
+def test_build_window_text_truncates_to_six_messages() -> None:
+    window = [{"role": "borrower", "text": f"msg{i}"} for i in range(8)]
+    result = _build_window_text("msg7", window)
+    assert "borrower_1 msg2" in result
+    assert "msg0" not in result
+    assert "msg1" not in result
+
+
+def test_build_window_text_falls_back_to_current_text_when_empty() -> None:
+    assert _build_window_text("hello world", []) == "hello world"
+    assert _build_window_text("hello world", None) == "hello world"
 
 
 @pytest.mark.parametrize(

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from src.domain.models import BorrowerMessage, ConversationContext
-from src.integrations.ollama_client import OllamaGenerateClient
+from src.integrations.ollama_client import AGENT_SYSTEM_PROMPT, OllamaGenerateClient
 from src.nlp.json_output import parse_json_object
 from src.nlp.llm_client import LLMClient
 from src.state.micro_states import MicroStateBeliefUpdater, ProbabilisticMicroState
@@ -23,7 +23,8 @@ class MicroStateEngine:
 
     def infer(self, message: BorrowerMessage, context: ConversationContext) -> ProbabilisticMicroState:
         """Infer full probabilistic micro-state dimensions for current turn."""
-        payload = parse_json_object(self.llm_client.generate(_micro_state_prompt(message, context)))
+        messages = _micro_state_messages(message, context)
+        payload = parse_json_object(self.llm_client.chat(messages))
         likelihood = ProbabilisticMicroState.from_likelihoods(
             atp=_distribution(payload, "atp"),
             wtp=_distribution(payload, "wtp"),
@@ -65,11 +66,16 @@ def _distribution(payload: dict, key: str) -> dict[str, float]:
     return {str(label): float(score) for label, score in value.items()}
 
 
-def _micro_state_prompt(message: BorrowerMessage, context: ConversationContext) -> str:
-    """Build a JSON-only micro-state inference prompt."""
-    return "\n".join(
+def _micro_state_messages(message: BorrowerMessage, context: ConversationContext) -> list[dict[str, str]]:
+    """Build chat messages for micro-state inference."""
+    safe_metadata = {
+        k: v
+        for k, v in context.metadata.items()
+        if k != "previous_micro_state" and isinstance(v, (str, int, float, bool, type(None)))
+    }
+    user_content = "\n".join(
         [
-            "Infer probabilistic negotiation micro-state for a debt-resolution conversation.",
+            "Task: infer_micro_state_signal",
             "Return only JSON. Each dimension must be a probability distribution.",
             "Required keys: atp, wtp, trust, cooperation, urgency, phase, strong_signal.",
             "ATP labels: can_pay_full, can_pay_partial, cannot_pay, unknown.",
@@ -79,7 +85,11 @@ def _micro_state_prompt(message: BorrowerMessage, context: ConversationContext) 
             "Urgency labels: high, medium, low.",
             "Phase labels: discovery, alignment, negotiation, commitment.",
             f"Spec state: {context.spec_state}",
-            f"Metadata: {context.metadata}",
+            f"Metadata: {safe_metadata}",
             f"Borrower message: {message.text}",
         ]
     )
+    return [
+        {"role": "system", "content": AGENT_SYSTEM_PROMPT},
+        {"role": "user", "content": user_content},
+    ]

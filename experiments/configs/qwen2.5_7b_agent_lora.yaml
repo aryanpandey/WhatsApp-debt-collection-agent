@@ -1,0 +1,52 @@
+experiment:
+  name: qwen2.5-7b-agent-debt-v0.1
+  task: agent_multitask_sft
+  seed: 13
+
+base_model:
+  ollama_name: qwen2.5:7b-instruct-q4_0
+  hf_name: Qwen/Qwen2.5-7B-Instruct
+  mlx_name: mlx-community/Qwen2.5-7B-Instruct-4bit
+  family: qwen2.5
+  parameter_size: 7b
+
+data:
+  production_logs: data/production_logs.jsonl
+  outcomes: data/outcomes.jsonl
+  annotations_dir: data/annotations
+  micro_state_dataset: experiments/datasets/micro_state_threshold_dataset.jsonl
+  compliance_dataset: experiments/datasets/compliance_projection_head_dataset.jsonl
+  train_output: experiments/datasets/qwen25_agent_sft_train.jsonl
+  validation_output: experiments/datasets/qwen25_agent_sft_val.jsonl
+  test_output: experiments/datasets/qwen25_agent_sft_test.jsonl
+  mlx_data_dir: experiments/datasets/mlx_agent
+
+training:
+  method: mlx_lora
+  max_seq_length: 4096
+  iters: 600
+  steps_per_eval: 50
+  val_batches: 150
+  learning_rate: 0.0001
+  batch_size: 1
+  gradient_accumulation_steps: 16
+  lora_rank: 16
+  lora_alpha: 32
+  lora_dropout: 0.05
+  target_modules:
+    - q_proj
+    - k_proj
+    - v_proj
+    - o_proj
+    - gate_proj
+    - up_proj
+    - down_proj
+
+outputs:
+  adapter_dir: experiments/outputs/qwen2.5-7b-agent-debt-v0.1/adapter
+  mlx_adapter_dir: experiments/outputs/qwen2.5-7b-agent-debt-v0.1/mlx_adapters
+  merged_model_dir: experiments/outputs/qwen2.5-7b-agent-debt-v0.1/merged
+  gguf_path: experiments/outputs/qwen2.5-7b-agent-debt-v0.1/ollama/qwen2.5-7b-agent-debt-v0.1.f16.gguf
+  ollama_dir: experiments/outputs/qwen2.5-7b-agent-debt-v0.1/ollama
+  metrics_path: experiments/outputs/qwen2.5-7b-agent-debt-v0.1/metrics.json
+  ollama_name: qwen2.5-7b-agent-debt:v0.1

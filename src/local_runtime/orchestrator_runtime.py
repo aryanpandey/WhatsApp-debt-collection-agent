@@ -13,7 +13,15 @@ from src.compliance.embedding_layer import EmbeddingComplianceLayer
 from src.compliance.llm_judge import ComplianceJudge
 from src.compliance.rule_layer import RuleLayer
 from src.domain.models import BorrowerMessage
-from src.integrations.ollama_client import DEFAULT_QWEN_EMBEDDING_MODEL, DEFAULT_QWEN_LLM_MODEL
+from src.integrations.ollama_client import (
+    DEFAULT_AGENT_LLM_MODEL,
+    DEFAULT_JUDGE_LLM_MODEL,
+    DEFAULT_QWEN_EMBEDDING_MODEL,
+)
+from src.local_runtime.demo_profiles import (
+    DEFAULT_DEMO_CONVERSATION_ID,
+    SQLiteDemoProfileStore,
+)
 from src.memory.sqlite_conversation_store import SQLiteConversationStore
 from src.memory.sqlite_event_log_store import SQLiteEventLogStore
 from src.memory.sqlite_model_registry import SQLiteModelRegistry
@@ -48,6 +56,8 @@ class OrchestratorLocalRuntime:
         self.trace_store = SQLiteTraceStore(self.db_path)
         self.model_registry = SQLiteModelRegistry(self.db_path)
         self.vector_store = SQLiteComplianceVectorStore(self.db_path)
+        self.profile_store = SQLiteDemoProfileStore(self.db_path)
+        self.profile_store.seed_defaults()
         self._bootstrap_model_registry()
         self._bootstrap_compliance_examples()
         compliance = compliance_engine or ComplianceEngine(
@@ -71,12 +81,13 @@ class OrchestratorLocalRuntime:
     def list_conversations(self) -> list[str]:
         """Return known conversation ids."""
         ids = {event.conversation_id for event in self.event_store.list_all_events()}
+        ids.update(self.profile_store.list_conversation_ids())
         ids.update(
             turn.conversation_id
             for event_id in list(ids)
             for turn in self.conversation_store.get_full_conversation(event_id)
         )
-        ids.add("local-demo")
+        ids.add(DEFAULT_DEMO_CONVERSATION_ID)
         return sorted(ids)
 
     def reset_conversation(self, conversation_id: str) -> dict[str, Any]:
@@ -85,14 +96,17 @@ class OrchestratorLocalRuntime:
         self.conversation_store.reset(conversation_id)
         self.event_store.reset(conversation_id)
         self.trace_store.reset(conversation_id)
+        self._ensure_agent_first_message(conversation_id)
         return self.snapshot(conversation_id)
 
     def process_user_message(self, conversation_id: str, message: str) -> dict[str, Any]:
         """Process a local chat message through the real orchestrator."""
+        self._ensure_agent_first_message(conversation_id)
+        profile = self.profile_store.get(conversation_id)
         turn = self.orchestrator.process_borrower_message(
             BorrowerMessage(
                 conversation_id=conversation_id,
-                borrower_id=f"borrower-{conversation_id}",
+                borrower_id=profile.borrower_id if profile else f"borrower-{conversation_id}",
                 text=message,
                 received_at=datetime.now(UTC),
                 channel="localhost",
@@ -105,19 +119,22 @@ class OrchestratorLocalRuntime:
 
     def snapshot(self, conversation_id: str) -> dict[str, Any]:
         """Return UI-compatible state snapshot."""
+        self._ensure_agent_first_message(conversation_id)
         turns = self.conversation_store.get_full_conversation(conversation_id)
+        profile = self.profile_store.get(conversation_id)
         spec_state = self.state_store.get_spec_state(conversation_id).value
         execution_state = self.state_store.get_execution_state(conversation_id).value
         return {
             "conversation": {
                 "conversation_id": conversation_id,
-                "borrower_id": f"borrower-{conversation_id}",
+                "borrower_id": profile.borrower_id if profile else f"borrower-{conversation_id}",
+                "borrower_name": profile.full_name if profile else "-",
                 "spec_state": spec_state,
                 "execution_state": execution_state,
-                "dpd": "-",
-                "pos": "-",
-                "tos": "-",
-                "settlement_floor": "-",
+                "dpd": profile.dpd if profile else "-",
+                "pos": profile.pos if profile else "-",
+                "tos": profile.tos if profile else "-",
+                "settlement_floor": profile.settlement_floor if profile else "-",
                 "quoted_amount": "-",
                 "turn_counter": len(turns),
             },
@@ -134,11 +151,11 @@ class OrchestratorLocalRuntime:
     def _bootstrap_model_registry(self) -> None:
         """Register local model versions once."""
         versions = {
-            "pipeline_llm": DEFAULT_QWEN_LLM_MODEL,
-            "judge_llm": DEFAULT_QWEN_LLM_MODEL,
-            "classification_model": DEFAULT_QWEN_LLM_MODEL,
-            "micro_state_model": DEFAULT_QWEN_LLM_MODEL,
-            "response_model": DEFAULT_QWEN_LLM_MODEL,
+            "pipeline_llm": DEFAULT_AGENT_LLM_MODEL,
+            "judge_llm": DEFAULT_JUDGE_LLM_MODEL,
+            "classification_model": "bilstm-intent-epoch30",
+            "micro_state_model": DEFAULT_AGENT_LLM_MODEL,
+            "response_model": DEFAULT_AGENT_LLM_MODEL,
             "compliance_embedding": DEFAULT_QWEN_EMBEDDING_MODEL,
             "policy_model": "policy-rules-v0.1.0",
         }
@@ -160,6 +177,18 @@ class OrchestratorLocalRuntime:
             "hardship": "I have a medical emergency",
         }.items():
             self.vector_store.upsert_example(category, text)
+
+    def _ensure_agent_first_message(self, conversation_id: str) -> None:
+        """Start a local conversation with the agent-authored first message."""
+        profile = self.profile_store.get(conversation_id)
+        metadata = _profile_metadata(profile) if profile else {}
+        self.orchestrator.ensure_agent_first_message(
+            conversation_id=conversation_id,
+            borrower_id=profile.borrower_id if profile else f"borrower-{conversation_id}",
+            channel="localhost",
+            borrower_name=profile.full_name if profile else None,
+            metadata=metadata,
+        )
 
 
 def _messages_from_turns(turns) -> list[dict[str, Any]]:
@@ -189,6 +218,24 @@ def _messages_from_turns(turns) -> list[dict[str, Any]]:
     return messages
 
 
+def _profile_metadata(profile) -> dict[str, Any]:
+    """Return profile fields stored on the initial outreach turn."""
+    if profile is None:
+        return {}
+    return {
+        "borrower_name": profile.full_name,
+        "preferred_language": profile.preferred_language,
+        "zone": profile.zone,
+        "dpd": profile.dpd,
+        "pos": profile.pos,
+        "tos": profile.tos,
+        "settlement_floor": profile.settlement_floor,
+        "registered_mobile_last4": profile.registered_mobile_last4,
+        "aadhaar_last4": profile.aadhaar_last4,
+        **profile.metadata,
+    }
+
+
 def _execution_flow_from_turns(turns) -> list[dict[str, Any]]:
     """Convert persisted turns into UI execution flow rows."""
     flow = []
@@ -207,7 +254,7 @@ def _execution_flow_from_turns(turns) -> list[dict[str, Any]]:
                     {
                         "from_state": turn.spec_state_before,
                         "to_state": turn.spec_state_after,
-                        "reason": turn.policy.policy_notes if turn.policy else "system_event",
+                        "reason": turn.policy.policy_notes if turn.policy else turn.inbound_type,
                     }
                 ],
                 "actions": [_action_to_ui(turn.action)] if turn.action else [],

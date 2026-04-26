@@ -14,6 +14,7 @@ class RuleFlags:
     legal_threat: bool = False
     abuse: bool = False
     severe_hardship: bool = False
+    financial_hardship: bool = False
     matched_rules: list[str] = field(default_factory=list)
 
 
@@ -49,12 +50,14 @@ class RuleLayer:
         "abuse",
         "threaten",
     )
-    _SEVERE_HARDSHIP_PHRASES = (
+    _LIFE_THREATENING_PHRASES = (
         "suicide",
         "hospitalized",
         "critical illness",
-        "medical emergency",
         "death in family",
+    )
+    _FINANCIAL_HARDSHIP_PHRASES = (
+        "medical emergency",
         "job loss",
         "lost my job",
     )
@@ -65,22 +68,27 @@ class RuleLayer:
         dnc = _contains_any(normalized, self._DNC_PHRASES)
         legal_threat = _contains_any(normalized, self._LEGAL_PHRASES)
         abuse = _contains_any(normalized, self._ABUSE_PHRASES)
-        severe_hardship = _contains_any(normalized, self._SEVERE_HARDSHIP_PHRASES)
-        matched_rules: list[str] = []
+        severe_hardship = _contains_any(normalized, self._LIFE_THREATENING_PHRASES)
+        financial_hardship = _contains_any(normalized, self._FINANCIAL_HARDSHIP_PHRASES)
+        critical_rules: list[str] = []
         if dnc:
-            matched_rules.append("dnc")
+            critical_rules.append("dnc")
         if legal_threat:
-            matched_rules.append("legal_threat")
+            critical_rules.append("legal_threat")
         if abuse:
-            matched_rules.append("abuse")
+            critical_rules.append("abuse")
         if severe_hardship:
-            matched_rules.append("severe_hardship")
+            critical_rules.append("severe_hardship")
+        matched_rules = list(critical_rules)
+        if financial_hardship:
+            matched_rules.append("financial_hardship")
         return RuleFlags(
-            critical=bool(matched_rules),
+            critical=bool(critical_rules),
             dnc=dnc,
             legal_threat=legal_threat,
             abuse=abuse,
             severe_hardship=severe_hardship,
+            financial_hardship=financial_hardship,
             matched_rules=matched_rules,
         )
 

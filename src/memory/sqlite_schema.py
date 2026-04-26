@@ -101,10 +101,38 @@ CREATE TABLE IF NOT EXISTS compliance_examples (
 
 CREATE INDEX IF NOT EXISTS idx_compliance_examples_category
 ON compliance_examples (category);
+
+CREATE TABLE IF NOT EXISTS demo_borrower_profiles (
+    conversation_id TEXT PRIMARY KEY,
+    borrower_id TEXT NOT NULL,
+    full_name TEXT NOT NULL,
+    preferred_language TEXT,
+    zone TEXT,
+    dpd INTEGER,
+    pos REAL,
+    tos REAL,
+    settlement_floor REAL,
+    registered_mobile_last4 TEXT,
+    aadhaar_last4 TEXT,
+    metadata_json TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_demo_borrower_profiles_borrower
+ON demo_borrower_profiles (borrower_id);
 """
+
+
+_MIGRATIONS = [
+    "ALTER TABLE demo_borrower_profiles ADD COLUMN aadhaar_last4 TEXT",
+]
 
 
 def initialize_database(connection: sqlite3.Connection) -> None:
     """Create all durable conversation tables if they do not already exist."""
     connection.executescript(SCHEMA_SQL)
+    for stmt in _MIGRATIONS:
+        try:
+            connection.execute(stmt)
+        except sqlite3.OperationalError:
+            pass
     connection.commit()

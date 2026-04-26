@@ -1,0 +1,52 @@
+experiment:
+  name: qwen2.5-7b-judge-debt-v0.1
+  task: judge_sft
+  seed: 17
+
+base_model:
+  ollama_name: qwen2.5:7b-instruct-q4_0
+  hf_name: Qwen/Qwen2.5-7B-Instruct
+  mlx_name: mlx-community/Qwen2.5-7B-Instruct-4bit
+  family: qwen2.5
+  parameter_size: 7b
+
+data:
+  production_logs: data/production_logs.jsonl
+  outcomes: data/outcomes.jsonl
+  annotations_dir: data/annotations
+  compliance_dataset: experiments/datasets/compliance_projection_head_dataset.jsonl
+  train_output: experiments/datasets/qwen25_judge_sft_train.jsonl
+  validation_output: experiments/datasets/qwen25_judge_sft_val.jsonl
+  test_output: experiments/datasets/qwen25_judge_sft_test.jsonl
+  mlx_data_dir: experiments/datasets/mlx_judge
+
+training:
+  method: mlx_lora
+  resume_from_latest_checkpoint: true
+  max_seq_length: 4096
+  iters: 600
+  steps_per_eval: 50
+  val_batches: 50
+  learning_rate: 0.0001
+  batch_size: 1
+  gradient_accumulation_steps: 16
+  lora_rank: 16
+  lora_alpha: 32
+  lora_dropout: 0.05
+  target_modules:
+    - q_proj
+    - k_proj
+    - v_proj
+    - o_proj
+    - gate_proj
+    - up_proj
+    - down_proj
+
+outputs:
+  adapter_dir: experiments/outputs/qwen2.5-7b-judge-debt-v0.1/adapter
+  mlx_adapter_dir: experiments/outputs/qwen2.5-7b-judge-debt-v0.1/mlx_adapters
+  merged_model_dir: experiments/outputs/qwen2.5-7b-judge-debt-v0.1/merged
+  gguf_path: experiments/outputs/qwen2.5-7b-judge-debt-v0.1/ollama/qwen2.5-7b-judge-debt-v0.1.f16.gguf
+  ollama_dir: experiments/outputs/qwen2.5-7b-judge-debt-v0.1/ollama
+  metrics_path: experiments/outputs/qwen2.5-7b-judge-debt-v0.1/metrics.json
+  ollama_name: qwen2.5-7b-judge-debt:v0.1

@@ -27,3 +27,33 @@ By default it reads from [`experiments/datasets/compliance_projection_head_datas
 
 - `experiments/outputs/compliance_projection_head.json`
 - `experiments/outputs/compliance_projection_head_metrics.json`
+
+## BiLSTM borrower intent classification experiment
+
+Use [`experiments/bilstm_intent/README.md`](bilstm_intent/README.md) for the proposed supervised classifier experiment that replaces the current LLM borrower-intent classification call with a lightweight BiLSTM while preserving the existing `ClassificationResult` contract.
+
+Implemented entry points:
+
+- `experiments/scripts/validate_bilstm_intent_dataset.py`
+- `experiments/scripts/train_bilstm_intent_classifier.py`
+- `experiments/scripts/score_llm_intent_baseline.py`
+
+## Qwen2.5 7B fine-tuning experiment
+
+The agent and judge fine-tuning workflow is pinned to the Qwen2.5 7B model used by the code default:
+
+- Ollama base: `qwen2.5:7b-instruct-q4_0`
+- Hugging Face base: `Qwen/Qwen2.5-7B-Instruct`
+
+Use:
+
+- `experiments/scripts/build_agent_sft_dataset.py`
+- `experiments/scripts/build_judge_sft_dataset.py`
+- `experiments/scripts/build_mlx_sft_dataset.py`
+- `experiments/scripts/train_qwen25_mlx_lora.py`
+- `experiments/scripts/convert_mlx_to_ollama_artifact.py`
+- `experiments/scripts/evaluate_agent_qwen25.py`
+- `experiments/scripts/evaluate_judge_qwen25.py`
+- `experiments/scripts/export_qwen25_to_ollama.py`
+
+Detailed run instructions are in [`experiments/fine_tuning/README.md`](fine_tuning/README.md).

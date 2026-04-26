@@ -71,6 +71,35 @@ def test_orchestrator_processes_borrower_message_and_persists_turn(stores) -> No
     ]
 
 
+def test_orchestrator_can_start_with_agent_first_message(stores) -> None:
+    orchestrator = build_orchestrator(stores)
+
+    turn = orchestrator.ensure_agent_first_message(
+        conversation_id="c1",
+        borrower_id="b1",
+        channel="localhost",
+        borrower_name="Aryan Pandey",
+        started_at=datetime(2026, 4, 24, tzinfo=UTC),
+    )
+
+    assert turn.inbound_type == "agent_initiated"
+    assert turn.spec_state_before == "new"
+    assert turn.spec_state_after == "new"
+    assert turn.outbound_message == ConversationOrchestrator.initial_outbound_message("Aryan Pandey")
+    assert "Riverline Financial Services" in turn.outbound_message
+    assert "pending" in turn.outbound_message
+    assert turn.classification is None
+    assert turn.micro_state is None
+    assert turn.compliance is None
+    assert turn.action is None
+    assert turn.policy is not None
+    assert turn.policy.strategy == "initial_outreach"
+    assert stores["state"].get_spec_state("c1") == SpecState.NEW
+    assert stores["conversation"].get_full_conversation("c1") == [turn]
+    assert [event.event_type for event in stores["events"].list_events("c1")] == []
+    assert stores["traces"].list_traces("c1")[0].steps[0].name == "initial_outreach"
+
+
 def test_orchestrator_applies_compliance_override_to_escalate(stores) -> None:
     orchestrator = build_orchestrator(stores, compliance=ComplianceDecision(requires_escalation=True, dnc_detected=True))
 
@@ -101,6 +130,29 @@ def test_orchestrator_processes_system_event(stores) -> None:
     assert turn.action is not None
     assert turn.action.action_type == "send_settlement_amount"
     assert stores["state"].get_spec_state("c1") == SpecState.AMOUNT_SENT
+
+
+def test_financial_hardship_does_not_escalate(stores) -> None:
+    """A 'medical emergency' message should route to settlement, not escalation."""
+    stores["state"].set_spec_state("c1", SpecState.INTENT_ASKED)
+    orchestrator = build_orchestrator(
+        stores,
+        classifier=HardshipClassifier(),
+        compliance=ComplianceDecision(
+            requires_escalation=False,
+            financial_hardship_detected=True,
+        ),
+    )
+
+    turn = orchestrator.process_borrower_message(
+        message("I have a medical emergency and can't pay the full amount"),
+    )
+
+    assert turn.spec_state_after != "escalated"
+    assert turn.policy is not None
+    assert turn.policy.strategy == "hardship_settlement"
+    assert turn.policy.candidate_next_spec_state == "settlement_explained"
+    assert stores["state"].get_spec_state("c1") == SpecState.SETTLEMENT_EXPLAINED
 
 
 def test_orchestrator_sets_retry_state_on_failure(stores) -> None:
@@ -152,6 +204,14 @@ class FakeClassifier:
     def classify(self, message: BorrowerMessage, context: ConversationContext) -> ClassificationResult:
         """Return settlement label."""
         return ClassificationResult(label="wants_settlement", confidence="high")
+
+
+class HardshipClassifier:
+    """Classifier that returns hardship label."""
+
+    def classify(self, message: BorrowerMessage, context: ConversationContext) -> ClassificationResult:
+        """Return hardship label."""
+        return ClassificationResult(label="hardship", confidence="high")
 
 
 class FailingClassifier:

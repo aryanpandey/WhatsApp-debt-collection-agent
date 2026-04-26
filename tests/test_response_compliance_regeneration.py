@@ -19,6 +19,12 @@ class FakeLLMClient:
         self.prompts.append(prompt)
         return self.outputs.pop(0)
 
+    def chat(self, messages: list[dict[str, str]]) -> str:
+        """Return the next configured output via chat interface."""
+        user_content = messages[-1]["content"] if messages else ""
+        self.prompts.append(user_content)
+        return self.outputs.pop(0)
+
 
 def context(**metadata) -> ConversationContext:
     """Create response-generation context."""

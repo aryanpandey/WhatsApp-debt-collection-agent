@@ -89,7 +89,7 @@ class PolicyEngine:
             )
 
         if current_state == SpecState.INTENT_ASKED:
-            return self._intent_policy(current_state, classification, micro_state)
+            return self._intent_policy(context, current_state, classification, micro_state)
 
         if current_state == SpecState.SETTLEMENT_EXPLAINED:
             return self._settlement_policy(current_state, micro_state)
@@ -151,19 +151,19 @@ class PolicyEngine:
                 MessageStrategy.DISCOVERY_PROBING,
                 "borrower_message_received",
             )
+        if context.metadata.get("identity_verified") is True:
+            return self._decision(
+                current_state,
+                SpecState.INTENT_ASKED,
+                MessageStrategy.FULL_PAYMENT_REQUEST,
+                "identity_verified_request_full_payment",
+            )
         if current_state == SpecState.MESSAGE_RECEIVED:
             return self._decision(
                 current_state,
                 SpecState.VERIFICATION,
                 MessageStrategy.VERIFY_IDENTITY,
                 "identity_verification_required",
-            )
-        if context.metadata.get("identity_verified") is True:
-            return self._decision(
-                current_state,
-                SpecState.INTENT_ASKED,
-                MessageStrategy.DISCOVERY_PROBING,
-                "identity_verified_move_to_intent",
             )
         return self._decision(
             current_state,
@@ -174,38 +174,52 @@ class PolicyEngine:
 
     def _intent_policy(
         self,
+        context: ConversationContext,
         current_state: SpecState,
         classification: ClassificationResult | None,
         micro_state: ProbabilisticMicroState | None,
     ) -> PolicyDecision:
-        """Return policy for intent discovery."""
-        if _classification_label(classification) in {"wants_settlement", "wants_closure"}:
+        """Return policy for intent discovery.
+
+        Flow priority:
+        1. If borrower explicitly asks for settlement/closure → move to settlement
+        2. If borrower signals hardship → empathy path (not escalation)
+        3. Otherwise → request full payment of POS first
+        """
+        label = _classification_label(classification)
+
+        if label in {"wants_settlement", "wants_closure"}:
             return self._decision(
                 current_state,
                 SpecState.SETTLEMENT_EXPLAINED,
                 MessageStrategy.SETTLEMENT_POSITIONING,
                 "explicit_resolution_intent_detected",
             )
-        if micro_state and (
-            self._prob(micro_state, "atp", "can_pay_partial") >= self.thresholds.settlement_atp
-            and self._prob(micro_state, "wtp", "willing") >= self.thresholds.settlement_wtp
-        ):
+
+        if label == "hardship":
             return self._decision(
                 current_state,
                 SpecState.SETTLEMENT_EXPLAINED,
-                MessageStrategy.SETTLEMENT_POSITIONING,
-                "settlement_probability_threshold_met",
+                MessageStrategy.HARDSHIP_SETTLEMENT,
+                "borrower_raised_hardship_offer_settlement",
             )
-        if micro_state and (
-            self._prob(micro_state, "atp", "can_pay_full") >= self.thresholds.closure_atp
-            and self._prob(micro_state, "wtp", "willing") >= self.thresholds.settlement_wtp
-        ):
+
+        if not context.metadata.get("full_payment_requested"):
             return self._decision(
                 current_state,
-                SpecState.SETTLEMENT_EXPLAINED,
-                MessageStrategy.SETTLEMENT_POSITIONING,
-                "full_closure_probability_threshold_met",
+                SpecState.INTENT_ASKED,
+                MessageStrategy.FULL_PAYMENT_REQUEST,
+                "request_full_payment_before_settlement",
             )
+
+        if label == "asks_time":
+            return self._decision(
+                current_state,
+                SpecState.INTENT_ASKED,
+                MessageStrategy.DISCOVERY_PROBING,
+                "borrower_asking_for_time_continue_discovery",
+            )
+
         return self._decision(
             current_state,
             SpecState.INTENT_ASKED,
@@ -303,5 +317,9 @@ def _classification_label(classification: ClassificationResult | None) -> str | 
 
 
 def _is_high_risk_classification(classification: ClassificationResult | None) -> bool:
-    """Return whether the classifier produced a hard escalation signal."""
-    return _classification_label(classification) in {"refuses", "disputes", "hardship"}
+    """Return whether the classifier produced a hard escalation signal.
+
+    Hardship is handled with empathy in the intent policy, not as an
+    immediate escalation trigger.
+    """
+    return _classification_label(classification) in {"refuses", "disputes"}

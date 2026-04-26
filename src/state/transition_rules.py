@@ -32,18 +32,18 @@ class TransitionResolver:
         if current_state in {SpecState.ESCALATED, SpecState.DORMANT}:
             return current_state
 
-        # Immediate escalation triggers.
+        # Immediate escalation triggers (hardship is handled with empathy,
+        # not escalation, so it is excluded here).
         if classification in {
             BorrowerClassification.REFUSES,
             BorrowerClassification.DISPUTES,
-            BorrowerClassification.HARDSHIP,
         }:
             return SpecState.ESCALATED
 
         if current_state == SpecState.NEW:
             return SpecState.MESSAGE_RECEIVED
         if current_state == SpecState.MESSAGE_RECEIVED:
-            return SpecState.VERIFICATION
+            return SpecState.INTENT_ASKED if verified_identity else SpecState.VERIFICATION
         if current_state == SpecState.VERIFICATION:
             return SpecState.INTENT_ASKED if verified_identity else SpecState.VERIFICATION
 

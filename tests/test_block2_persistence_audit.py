@@ -214,13 +214,18 @@ def test_local_runtime_persists_chat_turn_to_sqlite(tmp_path) -> None:
     model_registry = SQLiteModelRegistry(db_path)
 
     assert state_store.get_spec_state("c-local") == SpecState.MESSAGE_RECEIVED
-    assert conversation_store.get_full_conversation("c-local")[0].outbound_message == result["reply"]
+    turns = conversation_store.get_full_conversation("c-local")
+    assert turns[0].inbound_type == "agent_initiated"
+    assert turns[0].outbound_message
+    assert turns[1].inbound_type == "borrower_message"
+    assert turns[1].outbound_message == result["reply"]
     assert [event.event_type for event in event_store.list_events("c-local")] == [
         "classification",
         "compliance",
         "transition",
     ]
-    assert trace_store.list_traces("c-local")[0].steps[0].name == "classification"
+    assert trace_store.list_traces("c-local")[0].steps[0].name == "initial_outreach"
+    assert trace_store.list_traces("c-local")[1].steps[0].name == "classification"
     assert model_registry.get_version("pipeline_llm") == DEFAULT_QWEN_LLM_MODEL
 
     reloaded = OrchestratorLocalRuntime(
@@ -231,9 +236,12 @@ def test_local_runtime_persists_chat_turn_to_sqlite(tmp_path) -> None:
         response_generator=FakeResponseGenerator(),
     )
     snapshot = reloaded.snapshot("c-local")
-    assert snapshot["messages"][0]["text"] == "hello"
-    assert snapshot["execution_flow"][0]["state_after"] == "message_received"
-    assert snapshot["traces"][0]["steps"][0]["step"] == "classification"
+    assert snapshot["messages"][0]["role"] == "agent"
+    assert snapshot["messages"][1]["text"] == "hello"
+    assert snapshot["execution_flow"][0]["state_after"] == "new"
+    assert snapshot["execution_flow"][1]["state_after"] == "message_received"
+    assert snapshot["traces"][0]["steps"][0]["step"] == "initial_outreach"
+    assert snapshot["traces"][1]["steps"][0]["step"] == "classification"
     assert snapshot["eval_history"][0]["summary"] == "No violations."
 
     state_store.close()
