@@ -77,6 +77,7 @@ This repo now includes a take-home-ready evaluator bundle:
 - evaluator entrypoint: [`eval_takehome.py`](/Users/aryanpandey/Documents/codebases/WhatsApp-debt-collection-agent/eval_takehome.py)
 - formal spec: [`spec.tex`](/Users/aryanpandey/Documents/codebases/WhatsApp-debt-collection-agent/spec.tex)
 - actual evaluation data: [`data/conversation_agent.sqlite3`](/Users/aryanpandey/Documents/codebases/WhatsApp-debt-collection-agent/data/conversation_agent.sqlite3)
+- SQLite SQL dump: [`data/conversation_agent_dump.sql`](/Users/aryanpandey/Documents/codebases/WhatsApp-debt-collection-agent/data/conversation_agent_dump.sql)
 - generated violation report: [`reports/sqlite_violation_report.json`](/Users/aryanpandey/Documents/codebases/WhatsApp-debt-collection-agent/reports/sqlite_violation_report.json)
 - readable report summary: [`reports/sqlite_violation_report.md`](/Users/aryanpandey/Documents/codebases/WhatsApp-debt-collection-agent/reports/sqlite_violation_report.md)
 - evaluator writeup: [`docs/EVALUATOR_WRITEUP.md`](/Users/aryanpandey/Documents/codebases/WhatsApp-debt-collection-agent/docs/EVALUATOR_WRITEUP.md)
@@ -92,6 +93,7 @@ python eval_takehome.py \
 ```
 
 The evaluator also supports JSONL inputs such as `data/production_logs.jsonl`.
+The checked-in SQL dump can be regenerated with `sqlite3 data/conversation_agent.sqlite3 .dump > data/conversation_agent_dump.sql`.
 The current submission pass excludes the quiet-hours outbound rule.
 It also excludes post-escalation `escalated -> escalated` handoff bookkeeping and paired post-terminal findings.
 It treats `clear_response` as an accepted runtime extension to the base spec.
@@ -552,13 +554,13 @@ Takeaway:
 - `experiments/scripts/train_compliance_projection_head.py`: compliance projection-head training
 - `experiments/scripts/train_qwen25_mlx_lora.py`: Qwen LoRA training
 
-## Suggested Next Documentation Iterations
+## Improvement Iterations for the Agent
 
-This is intentionally a first draft. The next useful improvements would be:
+Due to the size and complexity of the problem as well as the time constraint for submissions, this is an intentional yet functional first iteration. This setup can be improved in the following ways which would contribute meaningfully towards natural conversaiton flow:
 
 - continual embedding set improvement by using real-life examples in a max-information-gain setting
 - controlled fine-tuning of the Agent and Judge to better represent real-life scenarios
-- continual learning framework for the Agent and Judge
-- negotiation and settlement SOPs for the agent to use for managing micro-states better
+- continual learning framework for the Agent and Judge post deployment
+- negotiation and settlement SOPs for the agent to use for managing negotiation micro-states better
 - contrastive learning setup to separate negotiation micro-states from the full-payment state
 - improved state-transition constraints for more natural conversation flow
