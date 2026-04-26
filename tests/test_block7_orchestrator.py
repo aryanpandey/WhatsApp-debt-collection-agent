@@ -71,6 +71,32 @@ def test_orchestrator_processes_borrower_message_and_persists_turn(stores) -> No
     ]
 
 
+def test_orchestrator_can_start_with_agent_first_message(stores) -> None:
+    orchestrator = build_orchestrator(stores)
+
+    turn = orchestrator.ensure_agent_first_message(
+        conversation_id="c1",
+        borrower_id="b1",
+        channel="localhost",
+        started_at=datetime(2026, 4, 24, tzinfo=UTC),
+    )
+
+    assert turn.inbound_type == "agent_initiated"
+    assert turn.spec_state_before == "new"
+    assert turn.spec_state_after == "message_received"
+    assert turn.outbound_message == ConversationOrchestrator.INITIAL_OUTBOUND_MESSAGE
+    assert turn.classification is None
+    assert turn.micro_state is None
+    assert turn.compliance is None
+    assert turn.action is None
+    assert turn.policy is not None
+    assert turn.policy.strategy == "initial_outreach"
+    assert stores["state"].get_spec_state("c1") == SpecState.MESSAGE_RECEIVED
+    assert stores["conversation"].get_full_conversation("c1") == [turn]
+    assert [event.event_type for event in stores["events"].list_events("c1")] == ["transition"]
+    assert stores["traces"].list_traces("c1")[0].steps[0].name == "initial_outreach"
+
+
 def test_orchestrator_applies_compliance_override_to_escalate(stores) -> None:
     orchestrator = build_orchestrator(stores, compliance=ComplianceDecision(requires_escalation=True, dnc_detected=True))
 

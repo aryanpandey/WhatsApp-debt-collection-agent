@@ -14,6 +14,7 @@ from src.domain.models import (
     ConversationContext,
     ConversationTurn,
     MicroStateSnapshot,
+    PolicyDecision,
     SystemEvent,
 )
 from src.memory.conversation_store import ConversationStore
@@ -31,6 +32,12 @@ from src.state.transition_rules import TransitionResolver
 
 class ConversationOrchestrator:
     """Coordinates full turn lifecycle across state, policy, compliance, and execution."""
+
+    INITIAL_OUTBOUND_MESSAGE = (
+        "Hello, this is Priya from Riverline Financial Services. "
+        "I am reaching out about your account. Before we discuss any details, "
+        "could you please confirm I am speaking with the right person?"
+    )
 
     def __init__(
         self,
@@ -59,6 +66,56 @@ class ConversationOrchestrator:
         self.response_generator = response_generator
         self.action_engine = action_engine or ActionEngine()
         self.transition_resolver = transition_resolver or TransitionResolver()
+
+    def ensure_agent_first_message(
+        self,
+        *,
+        conversation_id: str,
+        borrower_id: str,
+        channel: str = "whatsapp",
+        started_at: datetime | None = None,
+    ) -> ConversationTurn:
+        """Create the initial agent-authored outreach turn when a conversation is new."""
+        existing_turns = self.conversation_store.get_full_conversation(conversation_id)
+        if existing_turns:
+            return existing_turns[0]
+
+        timestamp = started_at or datetime.now(UTC)
+        from_state = self.state_store.get_spec_state(conversation_id)
+        to_state = SpecState.MESSAGE_RECEIVED
+        turn_index = 1
+        trace_id = self.trace_store.start_trace(conversation_id, turn_index, started_at=timestamp)
+        policy = PolicyDecision(
+            strategy="initial_outreach",
+            candidate_next_spec_state=to_state.value,
+            policy_notes="agent_initiated_first_message",
+        )
+        self._trace(
+            trace_id,
+            "initial_outreach",
+            {"channel": channel, "borrower_id": borrower_id},
+            {"message": self.INITIAL_OUTBOUND_MESSAGE},
+        )
+        self.state_store.set_spec_state(conversation_id, to_state)
+        self.state_store.set_execution_state(conversation_id, ExecutionState.AWAITING_EXTERNAL_EVENT)
+        self.event_log_store.log_transition(conversation_id, from_state.value, to_state.value, timestamp)
+        turn = ConversationTurn(
+            conversation_id=conversation_id,
+            timestamp=timestamp,
+            inbound_type="agent_initiated",
+            inbound_payload={"channel": channel, "borrower_id": borrower_id},
+            spec_state_before=from_state.value,
+            spec_state_after=to_state.value,
+            micro_state=None,
+            classification=None,
+            compliance=None,
+            policy=policy,
+            action=None,
+            outbound_message=self.INITIAL_OUTBOUND_MESSAGE,
+        )
+        self.conversation_store.append_turn(turn)
+        self.trace_store.complete_trace(trace_id, completed_at=datetime.now(UTC))
+        return turn
 
     def process_borrower_message(self, message: BorrowerMessage) -> ConversationTurn:
         """Run end-to-end processing for a borrower message turn."""

@@ -85,10 +85,12 @@ class OrchestratorLocalRuntime:
         self.conversation_store.reset(conversation_id)
         self.event_store.reset(conversation_id)
         self.trace_store.reset(conversation_id)
+        self._ensure_agent_first_message(conversation_id)
         return self.snapshot(conversation_id)
 
     def process_user_message(self, conversation_id: str, message: str) -> dict[str, Any]:
         """Process a local chat message through the real orchestrator."""
+        self._ensure_agent_first_message(conversation_id)
         turn = self.orchestrator.process_borrower_message(
             BorrowerMessage(
                 conversation_id=conversation_id,
@@ -105,6 +107,7 @@ class OrchestratorLocalRuntime:
 
     def snapshot(self, conversation_id: str) -> dict[str, Any]:
         """Return UI-compatible state snapshot."""
+        self._ensure_agent_first_message(conversation_id)
         turns = self.conversation_store.get_full_conversation(conversation_id)
         spec_state = self.state_store.get_spec_state(conversation_id).value
         execution_state = self.state_store.get_execution_state(conversation_id).value
@@ -161,6 +164,14 @@ class OrchestratorLocalRuntime:
         }.items():
             self.vector_store.upsert_example(category, text)
 
+    def _ensure_agent_first_message(self, conversation_id: str) -> None:
+        """Start a local conversation with the agent-authored first message."""
+        self.orchestrator.ensure_agent_first_message(
+            conversation_id=conversation_id,
+            borrower_id=f"borrower-{conversation_id}",
+            channel="localhost",
+        )
+
 
 def _messages_from_turns(turns) -> list[dict[str, Any]]:
     """Convert persisted turns into UI chat messages."""
@@ -207,7 +218,7 @@ def _execution_flow_from_turns(turns) -> list[dict[str, Any]]:
                     {
                         "from_state": turn.spec_state_before,
                         "to_state": turn.spec_state_after,
-                        "reason": turn.policy.policy_notes if turn.policy else "system_event",
+                        "reason": turn.policy.policy_notes if turn.policy else turn.inbound_type,
                     }
                 ],
                 "actions": [_action_to_ui(turn.action)] if turn.action else [],
