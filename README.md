@@ -556,8 +556,9 @@ Takeaway:
 
 This is intentionally a first draft. The next useful improvements would be:
 
-- add a diagram of the exact spec-state transitions and action edges
-- separate "runtime architecture" from "research architecture" more cleanly
-- document expected Ollama setup commands explicitly
-- add a "what is production-ready vs experimental" table
-- add a dedicated section for the localhost observability schema and screenshots
+- continual embedding set improvement by using real-life examples in a max-information-gain setting
+- controlled fine-tuning of the Agent and Judge to better represent real-life scenarios
+- continual learning framework for the Agent and Judge
+- negotiation and settlement SOPs for the agent to use for managing micro-states better
+- contrastive learning setup to separate negotiation micro-states from the full-payment state
+- improved state-transition constraints for more natural conversation flow
