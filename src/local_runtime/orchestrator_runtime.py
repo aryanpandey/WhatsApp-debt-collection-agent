@@ -12,7 +12,7 @@ from src.compliance.compliance_engine import ComplianceEngine
 from src.compliance.embedding_layer import EmbeddingComplianceLayer
 from src.compliance.llm_judge import ComplianceJudge
 from src.compliance.rule_layer import RuleLayer
-from src.domain.models import BorrowerMessage
+from src.domain.models import BorrowerMessage, SystemEvent
 from src.integrations.ollama_client import (
     DEFAULT_AGENT_LLM_MODEL,
     DEFAULT_JUDGE_LLM_MODEL,
@@ -153,6 +153,18 @@ class OrchestratorLocalRuntime:
             "reply": turn.outbound_message or "",
             "snapshot": self.snapshot(conversation_id),
         }
+
+    def confirm_payment(self, conversation_id: str) -> dict[str, Any]:
+        """Fire a PAYMENT_RECEIVED system event for operator-confirmed payment."""
+        self._ensure_agent_first_message(conversation_id)
+        event = SystemEvent(
+            conversation_id=conversation_id,
+            event_type="payment_received",
+            payload={"source": "operator_ui"},
+            occurred_at=datetime.now(UTC),
+        )
+        self.orchestrator.process_system_event(event)
+        return self.snapshot(conversation_id)
 
     def snapshot(self, conversation_id: str) -> dict[str, Any]:
         """Return UI-compatible state snapshot."""

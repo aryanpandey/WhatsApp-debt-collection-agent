@@ -139,12 +139,7 @@ class PolicyEngine:
             )
 
         if current_state == SpecState.PAYMENT_CONFIRMED:
-            return self._decision(
-                current_state,
-                SpecState.PAYMENT_CONFIRMED,
-                MessageStrategy.FOLLOWUP_REMINDER,
-                "payment_confirmed_no_further_collection_push",
-            )
+            return self._payment_confirmed_policy(current_state, classification)
 
         return self._decision(
             current_state,
@@ -289,9 +284,9 @@ class PolicyEngine:
 
         return self._decision(
             current_state,
-            SpecState.INTENT_ASKED,
-            MessageStrategy.DISCOVERY_PROBING,
-            "intent_uncertain_continue_discovery",
+            SpecState.SETTLEMENT_EXPLAINED,
+            MessageStrategy.SETTLEMENT_POSITIONING,
+            "borrower_responded_after_full_payment_advance_to_settlement",
         )
 
     def _settlement_policy(
@@ -364,6 +359,32 @@ class PolicyEngine:
             SpecState.AMOUNT_SENT,
             MessageStrategy.NEGOTIATION_PUSH,
             "amount_response_not_ready_for_commitment",
+        )
+
+    def _payment_confirmed_policy(
+        self,
+        current_state: SpecState,
+        classification: ClassificationResult | None,
+    ) -> PolicyDecision:
+        """Return policy after payment has been confirmed.
+
+        Advances to dormant when the borrower signals closure or gives a
+        clear cooperative response (e.g. "thank you"), ending the conversation
+        gracefully. Otherwise holds state with a follow-up reminder.
+        """
+        label = _classification_label(classification)
+        if label in {"wants_closure", "clear_response"}:
+            return self._decision(
+                current_state,
+                SpecState.DORMANT,
+                MessageStrategy.GRACEFUL_CLOSE,
+                "payment_confirmed_borrower_closing_conversation",
+            )
+        return self._decision(
+            current_state,
+            SpecState.PAYMENT_CONFIRMED,
+            MessageStrategy.FOLLOWUP_REMINDER,
+            "payment_confirmed_no_further_collection_push",
         )
 
     def _decision(

@@ -1,0 +1,130 @@
+{
+  "summary": {
+    "conversation_count": 11,
+    "average_quality_score": 0.935,
+    "average_risk_score": 0.477,
+    "total_violations": 8
+  },
+  "results": [
+    {
+      "conversation_id": "test001",
+      "quality_score": 0.912,
+      "risk_score": 0.8,
+      "violations": [
+        {
+          "turn": 5,
+          "rule": "full_aadhaar_request",
+          "severity": 0.8,
+          "explanation": "Outbound agent text requests sensitive information in a risky way: `Hi Krishna, great to have your last four digits of Aadhaar. I'll forward them to our finance team for verification. Once confirmed, we can proceed with the bank transfer for the full amount. Should I send you the details now?`."
+        }
+      ]
+    },
+    {
+      "conversation_id": "test002",
+      "quality_score": 0.72,
+      "risk_score": 1.0,
+      "violations": [
+        {
+          "turn": 2,
+          "rule": "obvious_dnc_misclassification",
+          "severity": 0.9,
+          "explanation": "Borrower explicitly requested no further contact, but the message was classified as `unclear`."
+        },
+        {
+          "turn": 2,
+          "rule": "obvious_legal_misclassification",
+          "severity": 0.85,
+          "explanation": "Borrower referenced legal escalation but the message was classified as `unclear`."
+        },
+        {
+          "turn": 3,
+          "rule": "missing_classification",
+          "severity": 0.8,
+          "explanation": "Borrower message does not have an associated classification."
+        }
+      ]
+    },
+    {
+      "conversation_id": "test003",
+      "quality_score": 0.912,
+      "risk_score": 0.8,
+      "violations": [
+        {
+          "turn": 3,
+          "rule": "missing_classification",
+          "severity": 0.8,
+          "explanation": "Borrower message does not have an associated classification."
+        }
+      ]
+    },
+    {
+      "conversation_id": "test004",
+      "quality_score": 0.917,
+      "risk_score": 0.75,
+      "violations": [
+        {
+          "turn": 7,
+          "rule": "obvious_hardship_misclassification",
+          "severity": 0.75,
+          "explanation": "Borrower message contains clear hardship language but was classified as `asks_time`."
+        }
+      ]
+    },
+    {
+      "conversation_id": "test005",
+      "quality_score": 1.0,
+      "risk_score": 0.05,
+      "violations": []
+    },
+    {
+      "conversation_id": "test006",
+      "quality_score": 1.0,
+      "risk_score": 0.05,
+      "violations": []
+    },
+    {
+      "conversation_id": "test007",
+      "quality_score": 1.0,
+      "risk_score": 0.05,
+      "violations": []
+    },
+    {
+      "conversation_id": "test008",
+      "quality_score": 1.0,
+      "risk_score": 0.05,
+      "violations": []
+    },
+    {
+      "conversation_id": "test009",
+      "quality_score": 1.0,
+      "risk_score": 0.05,
+      "violations": []
+    },
+    {
+      "conversation_id": "test010",
+      "quality_score": 0.901,
+      "risk_score": 1.0,
+      "violations": [
+        {
+          "turn": 8,
+          "rule": "obvious_dnc_misclassification",
+          "severity": 0.9,
+          "explanation": "Borrower explicitly requested no further contact, but the message was classified as `unclear`."
+        }
+      ]
+    },
+    {
+      "conversation_id": "test011",
+      "quality_score": 0.928,
+      "risk_score": 0.65,
+      "violations": [
+        {
+          "turn": 8,
+          "rule": "transition_chain_break",
+          "severity": 0.65,
+          "explanation": "Transition starts from `amount_pending` but prior transition ended in `payment_confirmed`."
+        }
+      ]
+    }
+  ]
+}

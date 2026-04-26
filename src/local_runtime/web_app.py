@@ -9,7 +9,14 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
 from src.local_runtime.demo_profiles import DEFAULT_DEMO_CONVERSATION_ID
-from src.local_runtime.models import ChatRequest, ChatResponse, ResetRequest, ResetResponse
+from src.local_runtime.models import (
+    ChatRequest,
+    ChatResponse,
+    ConfirmPaymentRequest,
+    ConfirmPaymentResponse,
+    ResetRequest,
+    ResetResponse,
+)
 from src.local_runtime.orchestrator_runtime import OrchestratorLocalRuntime
 
 
@@ -63,6 +70,17 @@ def chat(payload: ChatRequest) -> ChatResponse:
         conversation_id=payload.conversation_id,
         reply=result["reply"],
         snapshot=result["snapshot"],
+    )
+
+
+@app.post("/api/confirm-payment", response_model=ConfirmPaymentResponse)
+def confirm_payment(payload: ConfirmPaymentRequest) -> ConfirmPaymentResponse:
+    """Operator-triggered payment confirmation."""
+    snapshot = runtime.confirm_payment(payload.conversation_id)
+    return ConfirmPaymentResponse(
+        conversation_id=payload.conversation_id,
+        confirmed=True,
+        snapshot=snapshot,
     )
 
 
