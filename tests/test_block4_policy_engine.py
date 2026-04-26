@@ -334,7 +334,9 @@ def test_empathy_in_intent_asked_delegates_to_intent_policy(
     context: ConversationContext,
 ) -> None:
     """When empathy triggers in INTENT_ASKED state but no explicit label is
-    present, the intent policy should still run (not just return empathy)."""
+    present, the intent policy should still delegate to intent policy (not
+    return bare empathy). After full payment has been requested, the intent
+    policy advances cooperative responses to settlement."""
     context.metadata["full_payment_requested"] = True
     decision = PolicyEngine().decide(
         context,
@@ -343,8 +345,9 @@ def test_empathy_in_intent_asked_delegates_to_intent_policy(
         micro_state=belief(atp={"cannot_pay": 0.7}),
     )
 
-    assert decision.strategy == MessageStrategy.DISCOVERY_PROBING.value
-    assert decision.candidate_next_spec_state == SpecState.INTENT_ASKED.value
+    assert decision.strategy != MessageStrategy.EMPATHY_SUPPORT.value
+    assert decision.strategy == MessageStrategy.SETTLEMENT_POSITIONING.value
+    assert decision.candidate_next_spec_state == SpecState.SETTLEMENT_EXPLAINED.value
 
 
 def test_refuses_classification_without_hostile_micro_state_does_not_escalate(
@@ -397,6 +400,58 @@ def test_empathy_fires_normally_outside_intent_asked(
 
     assert decision.strategy == MessageStrategy.EMPATHY_SUPPORT.value
     assert decision.candidate_next_spec_state == SpecState.SETTLEMENT_EXPLAINED.value
+
+
+def test_cooperative_response_advances_to_settlement_after_full_payment_requested(
+    context: ConversationContext,
+) -> None:
+    """After full payment has been requested, any cooperative borrower response
+    (clear_response, unclear, etc.) should advance to settlement_explained
+    instead of looping in discovery_probing."""
+    context.metadata["full_payment_requested"] = True
+
+    for label in ("clear_response", "unclear"):
+        decision = PolicyEngine().decide(
+            context,
+            SpecState.INTENT_ASKED,
+            classification=ClassificationResult(label=label, confidence="medium"),
+            micro_state=None,
+        )
+        assert decision.strategy == MessageStrategy.SETTLEMENT_POSITIONING.value, f"failed for {label}"
+        assert decision.candidate_next_spec_state == SpecState.SETTLEMENT_EXPLAINED.value, f"failed for {label}"
+
+
+def test_asks_time_stays_in_intent_asked_after_full_payment_requested(
+    context: ConversationContext,
+) -> None:
+    """asks_time is the only label that should keep the conversation in
+    intent_asked after full payment has been requested."""
+    context.metadata["full_payment_requested"] = True
+    decision = PolicyEngine().decide(
+        context,
+        SpecState.INTENT_ASKED,
+        classification=ClassificationResult(label="asks_time", confidence="high"),
+        micro_state=None,
+    )
+
+    assert decision.strategy == MessageStrategy.DISCOVERY_PROBING.value
+    assert decision.candidate_next_spec_state == SpecState.INTENT_ASKED.value
+
+
+def test_before_full_payment_requested_does_not_advance(
+    context: ConversationContext,
+) -> None:
+    """Before full payment has been requested, cooperative responses should
+    trigger the full payment request — not advance to settlement."""
+    decision = PolicyEngine().decide(
+        context,
+        SpecState.INTENT_ASKED,
+        classification=ClassificationResult(label="clear_response", confidence="medium"),
+        micro_state=None,
+    )
+
+    assert decision.strategy == MessageStrategy.FULL_PAYMENT_REQUEST.value
+    assert decision.candidate_next_spec_state == SpecState.INTENT_ASKED.value
 
 
 def test_policy_thresholds_reject_invalid_probabilities() -> None:

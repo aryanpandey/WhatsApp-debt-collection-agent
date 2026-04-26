@@ -70,6 +70,32 @@ As of this draft, the checked-in test suite passes:
 
 - `98 passed in 1.35s`
 
+## Evaluator Submission
+
+This repo now includes a take-home-ready evaluator bundle:
+
+- evaluator entrypoint: [`eval_takehome.py`](/Users/aryanpandey/Documents/codebases/WhatsApp-debt-collection-agent/eval_takehome.py)
+- formal spec: [`spec.tex`](/Users/aryanpandey/Documents/codebases/WhatsApp-debt-collection-agent/spec.tex)
+- actual evaluation data: [`data/conversation_agent.sqlite3`](/Users/aryanpandey/Documents/codebases/WhatsApp-debt-collection-agent/data/conversation_agent.sqlite3)
+- generated violation report: [`reports/sqlite_violation_report.json`](/Users/aryanpandey/Documents/codebases/WhatsApp-debt-collection-agent/reports/sqlite_violation_report.json)
+- readable report summary: [`reports/sqlite_violation_report.md`](/Users/aryanpandey/Documents/codebases/WhatsApp-debt-collection-agent/reports/sqlite_violation_report.md)
+- evaluator writeup: [`docs/EVALUATOR_WRITEUP.md`](/Users/aryanpandey/Documents/codebases/WhatsApp-debt-collection-agent/docs/EVALUATOR_WRITEUP.md)
+- submission guide: [`docs/SUBMISSION_REPO.md`](/Users/aryanpandey/Documents/codebases/WhatsApp-debt-collection-agent/docs/SUBMISSION_REPO.md)
+
+Run it with:
+
+```bash
+python eval_takehome.py \
+  --input data/conversation_agent.sqlite3 \
+  --conversation-prefix test \
+  --output reports/sqlite_violation_report.json
+```
+
+The evaluator also supports JSONL inputs such as `data/production_logs.jsonl`.
+The current submission pass excludes the quiet-hours outbound rule.
+It also excludes post-escalation `escalated -> escalated` handoff bookkeeping and paired post-terminal findings.
+It treats `clear_response` as an accepted runtime extension to the base spec.
+
 ## Architecture
 
 ### High-Level Design
@@ -145,6 +171,35 @@ For each inbound borrower message, the orchestrator in [`src/orchestrator/conver
 
 - [`src/state/micro_states.py`](src/state/micro_states.py) defines the belief-state representation.
 - Each turn stores probabilities rather than a single hard label.
+- The runtime tracks six dimensions on every turn: `atp`, `wtp`, `trust`, `cooperation`, `urgency`, and `phase`.
+- `atp` means ability to pay. Its labels are `can_pay_full`, `can_pay_partial`, `cannot_pay`, and `unknown`.
+- `can_pay_full` means the borrower appears financially able to clear the balance without needing concessions.
+- `can_pay_partial` means the borrower likely has some repayment capacity but may need settlement, staging, or flexibility.
+- `cannot_pay` means the borrower appears unable to make a meaningful payment right now because of hardship or cash constraints.
+- `unknown` means the system does not yet have a reliable signal on repayment capacity.
+- `wtp` means willingness to pay. Its labels are `willing`, `hesitant`, `refusing`, and `unknown`.
+- `willing` means the borrower is dispositionally open to resolving the debt.
+- `hesitant` means the borrower is not refusing outright but is uncertain, delaying, or noncommittal.
+- `refusing` means the borrower is actively resistant to repayment or engagement.
+- `unknown` means the borrower's intent toward payment is still unclear.
+- `trust` measures how much the borrower appears to trust the agent or the process. Its labels are `high`, `medium`, and `low`.
+- `high` trust supports faster movement toward commitment and concrete asks.
+- `medium` trust means the borrower is still engaged but may need explanation or reassurance.
+- `low` trust means the conversation likely needs trust repair before pushing harder on settlement.
+- `cooperation` captures how workable the interaction is. Its labels are `cooperative`, `evasive`, and `hostile`.
+- `cooperative` means the borrower is answering questions and helping the conversation progress.
+- `evasive` means the borrower is deflecting, partially answering, or avoiding commitment.
+- `hostile` means the borrower is adversarial, angry, or otherwise difficult to progress with safely.
+- `urgency` estimates time sensitivity around resolution. Its labels are `high`, `medium`, and `low`.
+- `high` urgency means the borrower appears motivated to act soon or needs fast handling.
+- `medium` urgency means there is some momentum but not immediate commitment pressure.
+- `low` urgency means the borrower is unlikely to act quickly without additional prompting or context.
+- `phase` tracks where the borrower sits in the negotiation arc. Its labels are `discovery`, `alignment`, `negotiation`, and `commitment`.
+- `discovery` means the agent is still learning the borrower's situation and constraints.
+- `alignment` means both sides are converging on what type of resolution is possible.
+- `negotiation` means the conversation is actively discussing numbers, concessions, or practical options.
+- `commitment` means the borrower is close to or already making a concrete payment promise.
+- The model keeps these as probability distributions, then optionally projects them to hard labels only when confidence and margin thresholds are strong enough.
 - The policy layer then thresholds those distributions for decisions such as:
   - settlement readiness
   - refusal/escalation risk

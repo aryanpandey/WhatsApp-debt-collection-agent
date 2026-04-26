@@ -12,6 +12,7 @@ const evalHistory = document.getElementById("evalHistory");
 const traces = document.getElementById("traces");
 const modelUpdates = document.getElementById("modelUpdates");
 const sidebarList = document.getElementById("sidebarList");
+const confirmPaymentBtn = document.getElementById("confirmPaymentBtn");
 const sidebarSearch = document.getElementById("sidebarSearch");
 const refreshSidebarBtn = document.getElementById("refreshSidebarBtn");
 const newChatBtn = document.getElementById("newChatBtn");
@@ -41,6 +42,29 @@ resetBtn.addEventListener("click", async () => {
   });
   await refreshState();
   fetchConversationHistory();
+});
+
+confirmPaymentBtn.addEventListener("click", async () => {
+  const conversationId = conversationInput.value.trim() || "aryan-pandey";
+  confirmPaymentBtn.disabled = true;
+  try {
+    const response = await fetch("/api/confirm-payment", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ conversation_id: conversationId }),
+    });
+    if (!response.ok) {
+      const payload = await response.json();
+      throw new Error(payload.detail || "Failed to confirm payment.");
+    }
+    const payload = await response.json();
+    currentSnapshot = payload.snapshot;
+    renderAll(currentSnapshot);
+    fetchConversationHistory();
+  } catch (error) {
+    alert(error.message);
+    if (currentSnapshot) updateConfirmPaymentButton(currentSnapshot.conversation.spec_state);
+  }
 });
 
 chatForm.addEventListener("submit", async (event) => {
@@ -107,6 +131,15 @@ function renderAll(snapshot) {
   renderEvalHistory(snapshot.eval_history || []);
   renderTraces(snapshot.traces || []);
   renderModelUpdates(snapshot.model_updates || []);
+  updateConfirmPaymentButton(snapshot.conversation.spec_state);
+}
+
+function updateConfirmPaymentButton(specState) {
+  const enabled = specState === "amount_pending";
+  confirmPaymentBtn.disabled = !enabled;
+  confirmPaymentBtn.title = enabled
+    ? "Click to confirm the borrower's payment"
+    : "Available when conversation reaches amount_pending state";
 }
 
 function renderKV(container, data) {

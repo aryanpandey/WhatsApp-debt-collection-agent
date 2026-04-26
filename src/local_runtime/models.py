@@ -34,3 +34,17 @@ class ResetResponse(BaseModel):
     conversation_id: str
     reset: bool
     snapshot: dict
+
+
+class ConfirmPaymentRequest(BaseModel):
+    """Request payload for operator payment confirmation."""
+
+    conversation_id: str = Field(default=DEFAULT_DEMO_CONVERSATION_ID)
+
+
+class ConfirmPaymentResponse(BaseModel):
+    """Response payload after confirming payment."""
+
+    conversation_id: str
+    confirmed: bool
+    snapshot: dict
