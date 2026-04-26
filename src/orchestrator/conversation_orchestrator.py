@@ -316,7 +316,15 @@ class ConversationOrchestrator:
     ) -> ConversationContext:
         """Build turn context from persisted state and recent history."""
         recent_turns = self.conversation_store.get_recent_turns(conversation_id, 3)
-        metadata = dict(recent_turns[-1].inbound_payload) if recent_turns else {}
+        metadata: dict = {}
+
+        all_turns = self.conversation_store.get_full_conversation(conversation_id)
+        if all_turns:
+            metadata.update(all_turns[0].inbound_payload)
+
+        if recent_turns:
+            metadata.update(recent_turns[-1].inbound_payload)
+
         if previous_micro_state is not None:
             metadata["previous_micro_state"] = previous_micro_state
         metadata["conversation_window"] = _build_conversation_window(recent_turns)
