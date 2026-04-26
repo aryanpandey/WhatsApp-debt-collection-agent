@@ -40,6 +40,12 @@ def conversations() -> dict[str, list[str]]:
     return {"conversations": runtime.list_conversations()}
 
 
+@app.get("/api/conversations/history")
+def conversations_history() -> dict[str, list[dict]]:
+    """List all conversations with summary metadata for the sidebar."""
+    return {"conversations": runtime.list_conversation_summaries()}
+
+
 @app.get("/api/state")
 def state(conversation_id: str = DEFAULT_DEMO_CONVERSATION_ID) -> dict:
     """Fetch full state snapshot for a conversation."""

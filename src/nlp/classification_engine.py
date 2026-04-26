@@ -12,7 +12,7 @@ _ALLOWED_LABELS = {label.value for label in BorrowerClassification}
 _ALLOWED_CONFIDENCE = {level.value for level in ConfidenceLevel}
 
 _DEFAULT_ARTIFACTS_DIR = Path("experiments/outputs/bilstm_intent")
-_DEFAULT_CHECKPOINT = "model_epoch_30.pt"
+_DEFAULT_CHECKPOINT = "model_epoch_150.pt"
 
 
 class ClassificationEngine:

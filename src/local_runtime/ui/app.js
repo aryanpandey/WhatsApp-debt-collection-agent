@@ -11,8 +11,13 @@ const executionFlow = document.getElementById("executionFlow");
 const evalHistory = document.getElementById("evalHistory");
 const traces = document.getElementById("traces");
 const modelUpdates = document.getElementById("modelUpdates");
+const sidebarList = document.getElementById("sidebarList");
+const sidebarSearch = document.getElementById("sidebarSearch");
+const refreshSidebarBtn = document.getElementById("refreshSidebarBtn");
+const newChatBtn = document.getElementById("newChatBtn");
 
 let currentSnapshot = null;
+let conversationSummaries = [];
 
 document.querySelectorAll(".tab").forEach((button) => {
   button.addEventListener("click", () => {
@@ -35,6 +40,7 @@ resetBtn.addEventListener("click", async () => {
     body: JSON.stringify({ conversation_id: conversationId }),
   });
   await refreshState();
+  fetchConversationHistory();
 });
 
 chatForm.addEventListener("submit", async (event) => {
@@ -62,6 +68,7 @@ chatForm.addEventListener("submit", async (event) => {
     const payload = await response.json();
     currentSnapshot = payload.snapshot;
     renderAll(currentSnapshot);
+    fetchConversationHistory();
   } catch (error) {
     typingEl.remove();
     alert(error.message);
@@ -76,6 +83,7 @@ async function refreshState() {
   const response = await fetch(`/api/state?conversation_id=${encodeURIComponent(conversationId)}`);
   currentSnapshot = await response.json();
   renderAll(currentSnapshot);
+  renderSidebar();
 }
 
 function renderAll(snapshot) {
@@ -293,4 +301,100 @@ function escapeHtml(input) {
     .replaceAll("'", "&#039;");
 }
 
+async function fetchConversationHistory() {
+  try {
+    const response = await fetch("/api/conversations/history");
+    const data = await response.json();
+    conversationSummaries = data.conversations || [];
+    renderSidebar();
+  } catch (error) {
+    sidebarList.innerHTML = `<div class="sidebar-empty">Failed to load conversations.</div>`;
+  }
+}
+
+function renderSidebar(filter) {
+  const query = (filter || sidebarSearch.value || "").toLowerCase();
+  const currentId = conversationInput.value.trim();
+  const filtered = conversationSummaries.filter((c) => {
+    if (!query) return true;
+    return (
+      c.conversation_id.toLowerCase().includes(query) ||
+      (c.borrower_name || "").toLowerCase().includes(query) ||
+      (c.spec_state || "").toLowerCase().includes(query)
+    );
+  });
+
+  if (!filtered.length) {
+    sidebarList.innerHTML = `<div class="sidebar-empty">${query ? "No matching conversations." : "No conversations yet."}</div>`;
+    return;
+  }
+
+  sidebarList.innerHTML = filtered
+    .map((c) => {
+      const isActive = c.conversation_id === currentId;
+      const timeLabel = c.last_activity ? formatRelativeTime(c.last_activity) : "no activity";
+      const stateClass = (c.spec_state || "").replace(/\s+/g, "_").toLowerCase();
+      const preview = c.last_message
+        ? `${c.last_message_role === "agent" ? "Agent: " : "User: "}${escapeHtml(c.last_message)}`
+        : "No messages yet";
+
+      return `
+        <div class="sidebar-item${isActive ? " active" : ""}" data-cid="${escapeHtml(c.conversation_id)}">
+          <div class="sidebar-item-name">${escapeHtml(c.borrower_name || "-")}</div>
+          <div class="sidebar-item-id">${escapeHtml(c.conversation_id)}</div>
+          <div class="sidebar-item-meta">
+            <span class="sidebar-state-badge ${stateClass}">${escapeHtml(c.spec_state || "-")}</span>
+            <span>${c.turn_count} turn${c.turn_count !== 1 ? "s" : ""}</span>
+            <span>${timeLabel}</span>
+          </div>
+          <div class="sidebar-item-preview">${preview}</div>
+        </div>
+      `;
+    })
+    .join("");
+
+  sidebarList.querySelectorAll(".sidebar-item").forEach((item) => {
+    item.addEventListener("click", () => {
+      const cid = item.dataset.cid;
+      conversationInput.value = cid;
+      refreshState();
+      renderSidebar();
+    });
+  });
+}
+
+function formatRelativeTime(isoString) {
+  if (!isoString) return "";
+  const date = new Date(isoString);
+  const now = new Date();
+  const diffMs = now - date;
+  const diffSec = Math.floor(diffMs / 1000);
+  if (diffSec < 60) return "just now";
+  const diffMin = Math.floor(diffSec / 60);
+  if (diffMin < 60) return `${diffMin}m ago`;
+  const diffHr = Math.floor(diffMin / 60);
+  if (diffHr < 24) return `${diffHr}h ago`;
+  const diffDay = Math.floor(diffHr / 24);
+  if (diffDay < 7) return `${diffDay}d ago`;
+  return date.toLocaleDateString();
+}
+
+sidebarSearch.addEventListener("input", () => renderSidebar());
+refreshSidebarBtn.addEventListener("click", () => fetchConversationHistory());
+
+newChatBtn.addEventListener("click", async () => {
+  const id = prompt("Enter a conversation ID for the new chat:");
+  if (!id || !id.trim()) return;
+  const conversationId = id.trim();
+  conversationInput.value = conversationId;
+  await fetch("/api/reset", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ conversation_id: conversationId }),
+  });
+  await refreshState();
+  fetchConversationHistory();
+});
+
+fetchConversationHistory();
 refreshState();

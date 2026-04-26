@@ -34,6 +34,8 @@ from src.state.transition_rules import TransitionResolver
 class ConversationOrchestrator:
     """Coordinates full turn lifecycle across state, policy, compliance, and execution."""
 
+    RESPONSE_HISTORY_TURNS = 6
+
     INITIAL_OUTBOUND_TEMPLATE = (
         "Hi {borrower_name}, this is Priya, an automated assistant from "
         "Riverline Financial Services. I'm reaching out regarding a pending "
@@ -220,7 +222,10 @@ class ConversationOrchestrator:
 
             self.state_store.set_execution_state(message.conversation_id, ExecutionState.RESPONSE_GENERATION_PENDING)
             context.metadata["recent_conversation"] = _render_recent_conversation(
-                self.conversation_store.get_recent_turns(message.conversation_id, 4),
+                self.conversation_store.get_recent_turns(
+                    message.conversation_id,
+                    self.RESPONSE_HISTORY_TURNS,
+                ),
                 current_borrower_text=message.text,
             )
             response = self.response_generator.generate(

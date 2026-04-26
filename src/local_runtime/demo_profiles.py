@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import random
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -132,6 +133,33 @@ class SQLiteDemoProfileStore:
         ).fetchone()
         return _profile_from_row(row) if row else None
 
+    def upsert(self, profile: DemoBorrowerProfile) -> None:
+        """Insert or update a single borrower profile."""
+        self._connection.execute(
+            """
+            INSERT INTO demo_borrower_profiles (
+                conversation_id, borrower_id, full_name, preferred_language,
+                zone, dpd, pos, tos, settlement_floor, registered_mobile_last4,
+                aadhaar_last4, metadata_json
+            )
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT(conversation_id) DO UPDATE SET
+                borrower_id = excluded.borrower_id,
+                full_name = excluded.full_name,
+                preferred_language = excluded.preferred_language,
+                zone = excluded.zone,
+                dpd = excluded.dpd,
+                pos = excluded.pos,
+                tos = excluded.tos,
+                settlement_floor = excluded.settlement_floor,
+                registered_mobile_last4 = excluded.registered_mobile_last4,
+                aadhaar_last4 = excluded.aadhaar_last4,
+                metadata_json = excluded.metadata_json
+            """,
+            _profile_row(profile),
+        )
+        self._connection.commit()
+
     def list_conversation_ids(self) -> list[str]:
         """Return seeded conversation ids."""
         rows = self._connection.execute(
@@ -175,4 +203,63 @@ def _profile_from_row(row: Any) -> DemoBorrowerProfile:
         registered_mobile_last4=str(row["registered_mobile_last4"]),
         aadhaar_last4=str(row["aadhaar_last4"]) if row["aadhaar_last4"] else "",
         metadata=dict(loads_json(row["metadata_json"]) or {}),
+    )
+
+
+_FIRST_NAMES = [
+    "Aarav", "Vivaan", "Aditya", "Vihaan", "Arjun", "Sai", "Reyansh",
+    "Ayaan", "Krishna", "Ishaan", "Rohan", "Kabir", "Shaurya", "Atharv",
+    "Ananya", "Diya", "Myra", "Sara", "Aadhya", "Isha", "Kiara",
+    "Riya", "Priya", "Neha", "Kavya", "Meera", "Pooja", "Nisha",
+    "Rahul", "Amit", "Vikram", "Suresh", "Rajesh", "Deepak", "Manish",
+]
+
+_LAST_NAMES = [
+    "Sharma", "Verma", "Patel", "Gupta", "Singh", "Kumar", "Joshi",
+    "Reddy", "Nair", "Iyer", "Mehta", "Shah", "Das", "Bose",
+    "Rao", "Menon", "Choudhary", "Saxena", "Tiwari", "Mishra",
+]
+
+_ZONES_AND_CITIES: dict[str, list[str]] = {
+    "north": ["Delhi", "Gurugram", "Noida", "Jaipur", "Lucknow", "Chandigarh"],
+    "south": ["Bengaluru", "Chennai", "Hyderabad", "Kochi", "Coimbatore"],
+    "west": ["Mumbai", "Pune", "Ahmedabad", "Surat", "Nagpur"],
+    "east": ["Kolkata", "Bhubaneswar", "Patna", "Guwahati", "Ranchi"],
+}
+
+_PRODUCTS = [
+    "personal_loan", "credit_card", "business_loan",
+    "consumer_durable_loan", "two_wheeler_loan", "home_loan",
+]
+
+_LANGUAGES = ["english", "hinglish"]
+DEFAULT_AADHAAR_LAST4 = "9573"
+
+
+def generate_random_profile(conversation_id: str) -> DemoBorrowerProfile:
+    """Create a realistic synthetic borrower profile for an unknown conversation."""
+    first = random.choice(_FIRST_NAMES)
+    last = random.choice(_LAST_NAMES)
+    full_name = f"{first} {last}"
+    zone = random.choice(list(_ZONES_AND_CITIES))
+    city = random.choice(_ZONES_AND_CITIES[zone])
+
+    pos = round(random.uniform(15_000, 350_000), -2)
+    tos = round(pos * random.uniform(1.10, 1.30), -2)
+    settlement_floor = round(pos * random.uniform(0.60, 0.80), -2)
+    dpd = random.randint(30, 180)
+
+    return DemoBorrowerProfile(
+        conversation_id=conversation_id,
+        borrower_id=f"borrower-{conversation_id}",
+        full_name=full_name,
+        preferred_language=random.choice(_LANGUAGES),
+        zone=zone,
+        dpd=dpd,
+        pos=pos,
+        tos=tos,
+        settlement_floor=settlement_floor,
+        registered_mobile_last4=f"{random.randint(0, 9999):04d}",
+        aadhaar_last4=DEFAULT_AADHAAR_LAST4,
+        metadata={"city": city, "product": random.choice(_PRODUCTS)},
     )
