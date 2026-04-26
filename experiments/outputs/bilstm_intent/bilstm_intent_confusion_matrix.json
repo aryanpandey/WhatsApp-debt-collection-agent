@@ -1,0 +1,65 @@
+{
+  "asks_time": {
+    "asks_time": 26,
+    "disputes": 1,
+    "hardship": 0,
+    "refuses": 0,
+    "unclear": 0,
+    "wants_closure": 1,
+    "wants_settlement": 1
+  },
+  "disputes": {
+    "asks_time": 0,
+    "disputes": 30,
+    "hardship": 0,
+    "refuses": 0,
+    "unclear": 0,
+    "wants_closure": 0,
+    "wants_settlement": 0
+  },
+  "hardship": {
+    "asks_time": 1,
+    "disputes": 0,
+    "hardship": 30,
+    "refuses": 0,
+    "unclear": 0,
+    "wants_closure": 0,
+    "wants_settlement": 0
+  },
+  "refuses": {
+    "asks_time": 0,
+    "disputes": 0,
+    "hardship": 0,
+    "refuses": 23,
+    "unclear": 0,
+    "wants_closure": 0,
+    "wants_settlement": 0
+  },
+  "unclear": {
+    "asks_time": 0,
+    "disputes": 1,
+    "hardship": 1,
+    "refuses": 0,
+    "unclear": 9,
+    "wants_closure": 0,
+    "wants_settlement": 0
+  },
+  "wants_closure": {
+    "asks_time": 1,
+    "disputes": 0,
+    "hardship": 0,
+    "refuses": 1,
+    "unclear": 0,
+    "wants_closure": 12,
+    "wants_settlement": 1
+  },
+  "wants_settlement": {
+    "asks_time": 0,
+    "disputes": 0,
+    "hardship": 2,
+    "refuses": 0,
+    "unclear": 0,
+    "wants_closure": 1,
+    "wants_settlement": 65
+  }
+}
