@@ -74,6 +74,21 @@ def test_embedding_client_sets_num_thread(monkeypatch) -> None:
     assert captured["payload"]["options"]["num_thread"] == DEFAULT_OLLAMA_NUM_THREAD
 
 
+def test_generate_client_can_disable_timeout(monkeypatch) -> None:
+    captured = {}
+
+    def fake_urlopen(req, timeout=None):
+        captured["timeout"] = timeout
+        return FakeResponse({"message": {"role": "assistant", "content": "ok"}})
+
+    monkeypatch.setattr(request, "urlopen", fake_urlopen)
+
+    client = OllamaGenerateClient(config=OllamaConfig(timeout_seconds=None))
+    assert client.generate("hello") == "ok"
+
+    assert captured["timeout"] is None
+
+
 class FakeResponse:
     """Context-manager response for urllib tests."""
 
