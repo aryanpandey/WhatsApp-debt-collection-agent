@@ -1,5 +1,7 @@
 # WhatsApp Debt Collection Agent
 
+> **Note:** This Python codebase is the **legacy** system. The revamped agent — a 5-state, tool-using state machine as a Next.js/TypeScript app with a local agent mode and a read-only Vercel showcase — lives in [`web/`](web/README.md).
+
 This repository contains a locally runnable WhatsApp debt-collection agent simulator, backed by a real multi-stage orchestration pipeline and a separate experimentation track for model, policy, and compliance research.
 
 At a high level, the system combines:
