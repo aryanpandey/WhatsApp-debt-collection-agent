@@ -1,5 +1,7 @@
 # Codebase Navigation
 
+> **Legacy:** this file-by-file walk covers the Python codebase as of April 2026 and predates the 5-state Next.js revamp in [`web/`](web/README.md). It does not describe `web/`.
+
 This document walks the repository file by file. It covers every tracked path returned by `rg --files` at the time of writing; transient cache files, local databases, and other untracked runtime byproducts are intentionally excluded.
 
 For readable source and text artifacts, the descriptions below are based on the file contents. For binary model artifacts such as `.pt`, `.safetensors`, and `.gguf`, the descriptions are inferred from the file name, directory, and the surrounding training/export pipeline.
