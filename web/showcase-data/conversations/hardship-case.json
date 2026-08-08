@@ -1,0 +1,95 @@
+{
+  "id": "hardship-case",
+  "title": "Job-loss hardship into a 3-installment plan",
+  "persona": "Sample — hardship case",
+  "provider": "anthropic",
+  "model": "claude-sonnet-4-5",
+  "createdAt": "2026-08-02T15:41:00.000Z",
+  "statesTraversed": ["hardship_understanding", "negotiation", "commitment"],
+  "toolsUsed": ["get_borrower_profile", "get_acceptable_due_date", "calculate_settlement_options", "record_payment_commitment", "schedule_follow_up"],
+  "qualityScore": 0.85,
+  "riskScore": 0.18,
+  "violations": [
+    {
+      "type": "style_length",
+      "severity": "low",
+      "detail": "One empathy acknowledgment ran to 5 sentences against the 4-sentence hardship-state limit."
+    }
+  ],
+  "turns": [
+    {
+      "speaker": "borrower",
+      "text": "Please stop messaging me every day. I lost my job in May and I genuinely have nothing right now."
+    },
+    {
+      "speaker": "agent",
+      "text": "I'm really sorry to hear about the job loss — that sounds incredibly stressful, and I appreciate you telling me directly. There's no pressure from my side today. So we can find something realistic, may I ask whether you see any income coming back in the next month or two?",
+      "state": "hardship_understanding",
+      "toolCalls": [
+        {
+          "tool": "get_borrower_profile",
+          "args": { "aspect": "contact_history" },
+          "result": { "preferredLanguage": "english", "dpd": 76, "priorCommitments": 0 }
+        }
+      ]
+    },
+    {
+      "speaker": "borrower",
+      "text": "I start a new job on the 20th. First salary end of August. I can pay something small from September."
+    },
+    {
+      "speaker": "agent",
+      "text": "That's genuinely good news, and September works with what we can offer. One option is to split your outstanding of ₹1,29,750 into 3 monthly installments of about ₹43,250 each, starting 30 September. Would that be manageable once your salary starts?",
+      "state": "negotiation",
+      "toolCalls": [
+        {
+          "tool": "calculate_settlement_options",
+          "args": { "rung": 3, "preference": "installments" },
+          "result": { "plan": { "installments": 3, "installmentAmounts": [43250, 43250, 43250], "intervalDays": 30 } }
+        },
+        {
+          "tool": "get_acceptable_due_date",
+          "args": { "requested_date": "2026-09-30" },
+          "result": { "acceptable": true, "window": { "earliest": "2026-09-15", "latest": "2026-10-15" } }
+        }
+      ]
+    },
+    {
+      "speaker": "borrower",
+      "text": "₹43k is too much even then. Can it be smaller for the first month?"
+    },
+    {
+      "speaker": "agent",
+      "text": "I hear you. The lowest structure I can offer starts at ₹28,000 for the first month, then two months of ₹50,875. It's the best permissible plan on your account. Shall I lock that in?",
+      "state": "negotiation",
+      "toolCalls": [
+        {
+          "tool": "calculate_settlement_options",
+          "args": { "rung": 4, "preference": "lowest_first" },
+          "result": { "plan": { "installments": 3, "installmentAmounts": [28000, 50875, 50875], "intervalDays": 30 } }
+        }
+      ]
+    },
+    {
+      "speaker": "borrower",
+      "text": "Okay, that I can do. Lock it."
+    },
+    {
+      "speaker": "agent",
+      "text": "Confirmed: ₹28,000 on 2026-09-30, then ₹50,875 on 30 October and 30 November, reference LN-W-076511. I'll set a reminder before the first date — and all the best with the new job.",
+      "state": "commitment",
+      "toolCalls": [
+        {
+          "tool": "record_payment_commitment",
+          "args": { "amount": 28000, "due_date": "2026-09-30", "plan": "3-installment structured" },
+          "result": { "commitmentId": 57, "status": "pending" }
+        },
+        {
+          "tool": "schedule_follow_up",
+          "args": { "reason": "pre-due reminder", "after": "2026-09-25T10:00:00+05:30" },
+          "result": { "scheduledAt": "2026-09-25T10:00:00+05:30", "respectsQuietHours": true }
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,43 @@
+{
+  "generatedAt": "2026-08-03T09:00:00.000Z",
+  "conversationCount": 2,
+  "avgQuality": 0.885,
+  "avgRisk": 0.13,
+  "totalViolations": 1,
+  "violationsByType": {
+    "style_length": 1
+  },
+  "stateTransitionCounts": {
+    "unrouted→intent_discovery": 1,
+    "unrouted→hardship_understanding": 1,
+    "intent_discovery→negotiation": 1,
+    "hardship_understanding→negotiation": 1,
+    "negotiation→commitment": 2,
+    "commitment→resolution": 1
+  },
+  "toolUsageCounts": {
+    "get_borrower_profile": 2,
+    "get_customer_details": 1,
+    "calculate_settlement_options": 2,
+    "get_acceptable_due_date": 1,
+    "record_payment_commitment": 2,
+    "schedule_follow_up": 1
+  },
+  "compliancePassRate": 1.0,
+  "perConversation": [
+    {
+      "id": "cooperative-payer",
+      "title": "Full-payment close in four turns",
+      "quality": 0.92,
+      "risk": 0.08,
+      "violationCount": 0
+    },
+    {
+      "id": "hardship-case",
+      "title": "Job-loss hardship into a 3-installment plan",
+      "quality": 0.85,
+      "risk": 0.18,
+      "violationCount": 1
+    }
+  ]
+}

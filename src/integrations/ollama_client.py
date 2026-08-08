@@ -37,7 +37,7 @@ class OllamaConfig:
     """Connection settings for a local Ollama server."""
 
     base_url: str = DEFAULT_OLLAMA_BASE_URL
-    timeout_seconds: float = 120.0
+    timeout_seconds: float | None = 120.0
     num_thread: int = DEFAULT_OLLAMA_NUM_THREAD
 
 
@@ -123,7 +123,7 @@ class OllamaEmbeddingClient:
         return [float(value) for value in embedding]
 
 
-def _post_json(url: str, payload: dict[str, Any], *, timeout: float) -> dict[str, Any]:
+def _post_json(url: str, payload: dict[str, Any], *, timeout: float | None) -> dict[str, Any]:
     """POST JSON to Ollama and decode the JSON response."""
     body = json.dumps(payload).encode("utf-8")
     req = request.Request(
@@ -132,5 +132,8 @@ def _post_json(url: str, payload: dict[str, Any], *, timeout: float) -> dict[str
         headers={"Content-Type": "application/json"},
         method="POST",
     )
+    if timeout is None:
+        with request.urlopen(req) as response:
+            return json.loads(response.read().decode("utf-8"))
     with request.urlopen(req, timeout=timeout) as response:
         return json.loads(response.read().decode("utf-8"))
